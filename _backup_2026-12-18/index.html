@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GTP</title>
+  <link rel="icon" type="image/png" href="assets/chip-frames/0.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/config.js"></script>
+  <script src="js/games.js"></script>
+  <script src="js/common.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <button class="burger" aria-label="All games"><span></span><span></span><span></span></button>
+    <a class="brand" href="index.html"><img class="logo" src="assets/chip.gif" alt=""><b class="short-name">GTP</b></a>
+    <div class="spacer"></div>
+    <button class="tbtn" data-blank>ABOUT:BLANK</button>
+    <button class="tbtn gear" aria-label="Settings">⚙ SETTINGS</button>
+  </header>
+
+  <section class="hero" id="hero">
+    <h1 id="title"></h1>
+    <p class="welcome" id="welcome"></p>
+    <p class="msg" id="msg"></p>
+    <p class="count"><u>CURRENT GAME COUNT:</u> <span id="count"></span></p>
+  </section>
+
+  <div class="band"><h2>LINKS</h2></div>
+  <div class="section">
+    <div class="links">
+      <div class="btnrow three">
+        <a class="btn" href="#" data-panic>PANIC BUTTON! (<span data-panic-name></span>)</a>
+        <a class="btn" href="#" data-blank>OPEN IN ABOUT:BLANK</a>
+        <a class="btn" href="#" id="random-btn">RANDOM GAME</a>
+      </div>
+      <div class="contact" id="contact"></div>
+    </div>
+  </div>
+
+  <div class="band"><h2>MOST POPULAR</h2></div>
+  <div class="section">
+    <div class="grid" id="featured"></div>
+    <div class="links" style="margin-top:46px">
+      <div class="btnrow one"><a class="btn" href="#" id="all-btn">SEE ALL <span id="count2"></span> GAMES</a></div>
+    </div>
+  </div>
+
+  <footer>
+    Game files from the <a href="https://docs.google.com/document/d/1_FmH3BlSBQI7FGgAQL59-ZPe8eCxs35wel6JUyVaG8Q/" target="_blank" rel="noopener">Ultimate Game Stash</a>. All games belong to their original creators.
+  </footer>
+
+  <script>
+    const S = window.SITE, G = window.GAMES;
+    document.querySelectorAll(".short-name").forEach(e => e.textContent = S.shortName);
+    document.getElementById("title").textContent = S.title;
+    document.getElementById("welcome").textContent = S.welcome;
+    document.getElementById("msg").textContent = S.message;
+    document.getElementById("count").textContent = G.length;
+    document.getElementById("count2").textContent = G.length;
+    document.title = S.shortName + " - " + S.title;
+    if (S.heroImage) {
+      const h = document.getElementById("hero"); h.classList.add("has-img");
+      const d = document.createElement("div"); d.className = "bgimg"; d.style.backgroundImage = `url("${S.heroImage}")`; h.prepend(d);
+    }
+    document.getElementById("contact").innerHTML =
+      `CONTACT ME AT @<a href="mailto:${S.contactEmail}">${S.contactEmail.toUpperCase()} &nbsp;${S.contactNote}</a>`;
+    document.getElementById("random-btn").addEventListener("click", e => {
+      e.preventDefault(); location.href = "play.html?g=" + G[Math.floor(Math.random() * G.length)].id; });
+    document.getElementById("all-btn").addEventListener("click", e => {
+      e.preventDefault(); document.querySelector(".burger").click(); });
+
+    const featured = S.featured.map(id => G.find(g => g.id === id)).filter(Boolean).slice(0, 6);
+    document.getElementById("featured").innerHTML = featured.map(GTP.tileHTML).join("");
+  </script>
+</body>
+</html>

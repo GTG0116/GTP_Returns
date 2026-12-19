@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GTP</title>
+  <link rel="icon" type="image/png" href="assets/chip-frames/0.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/config.js"></script>
+  <script src="js/games.js"></script>
+  <script src="js/common.js"></script>
+</head>
+<body>
+  <header class="topbar solid" data-solid="always">
+    <button class="burger" aria-label="All games"><span></span><span></span><span></span></button>
+    <a class="brand" href="index.html"><img class="logo" src="assets/chip.gif" alt=""><b class="short-name">GTP</b></a>
+    <div class="spacer"></div>
+    <button class="tbtn gear" aria-label="Settings">⚙ SETTINGS</button>
+    <a class="tbtn home" href="index.html">⌂ HOME</a>
+  </header>
+
+  <main class="play-wrap">
+    <div class="play-head">
+      <h1 id="game-title"></h1>
+      <button class="btn" data-blank>ABOUT:BLANK</button>
+      <button class="btn" data-panic>PANIC!</button>
+    </div>
+    <div class="frame-wrap" id="frame-wrap">
+      <button class="fs-exit" id="fs-exit">EXIT FULLSCREEN (ESC)</button>
+      <iframe id="game" allow="fullscreen *; autoplay *; gamepad *; clipboard-write *; pointer-lock *" allowfullscreen></iframe>
+    </div>
+    <div class="under-game">
+      <button class="btn big" id="fs-btn">⛶ FULLSCREEN</button>
+      <button class="btn" id="reload-btn">↻ RELOAD GAME</button>
+    </div>
+    <p class="play-tip">Fullscreen keeps your current run going — it doesn't reload the game. Saves are stored in this browser.
+      If a game shows a black screen, give it a few seconds; bigger games take a moment to load.</p>
+  </main>
+
+  <div class="band" style="padding:46px 20px"><h2>MORE GAMES</h2></div>
+  <div class="section"><div class="grid" id="more"></div></div>
+
+  <script>
+    const S = window.SITE;
+    document.querySelectorAll(".short-name").forEach(e => e.textContent = S.shortName);
+    const id = new URLSearchParams(location.search).get("g");
+    const game = window.GAMES.find(g => g.id === id);
+    const frame = document.getElementById("game");
+    const wrap = document.getElementById("frame-wrap");
+
+    if (!game) {
+      document.getElementById("game-title").textContent = "GAME NOT FOUND";
+    } else {
+      document.getElementById("game-title").textContent = game.name.toUpperCase();
+      document.title = game.name + " - " + S.shortName;
+      frame.src = "games/" + game.id + ".html";
+      const pool = window.GAMES.filter(g => g.id !== game.id);
+      const same = pool.filter(g => g.cat === game.cat).sort(() => Math.random() - .5);
+      const other = pool.filter(g => g.cat !== game.cat).sort(() => Math.random() - .5);
+      document.getElementById("more").innerHTML = same.concat(other).slice(0, 6).map(GTP.tileHTML).join("");
+    }
+
+    // Fullscreen the *existing* iframe so the game never reloads.
+    function enterFs() {
+      const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
+      if (req && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+        Promise.resolve(req.call(wrap)).catch(pseudoFs);
+      } else pseudoFs();
+      setTimeout(() => frame.focus(), 100);
+    }
+    function pseudoFs() { wrap.classList.add("pseudo-fs"); document.body.style.overflow = "hidden"; }
+    function exitPseudo() { wrap.classList.remove("pseudo-fs"); document.body.style.overflow = ""; }
+    document.getElementById("fs-btn").addEventListener("click", enterFs);
+    document.getElementById("fs-exit").addEventListener("click", exitPseudo);
+    document.addEventListener("keydown", e => { if (e.key === "Escape") exitPseudo(); });
+
+    document.getElementById("reload-btn").addEventListener("click", () => { frame.src = frame.src; });
+    frame.addEventListener("load", () => frame.focus());
+  </script>
+</body>
+</html>
