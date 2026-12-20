@@ -4,12 +4,24 @@ window.SITE = {
   title: "GAMES TO PLAY: THE RETURN",     // big headline on the home page
   welcome: "WELCOME TO THE OFFICIAL SITE OF GTP (GAMES TO PLAY), WITH LOADS OF GAMES TO HELP CURE BOREDOM AT SCHOOL/WORK.",
   heroImage: "",                          // optional: e.g. "assets/hero.jpg" to use your own header picture
-  message: "Progress saves automatically in your browser. Fullscreen won't reset your game, and about:blank keeps your saves too. Open the ☰ menu for every game.",
+  message: "MERRY CHRISTMAS EVERYBODY! Christmas break is right around the corner, just hold on until Wednesday. As my early Christmas present to all, a new GTP has been released! Now that I'm off google sites, I can do more features. Hope everybody has a good break! (not taking game suggestions right now as I want to redo that google form, so it'll be back soon).",
 
   // The home page shows just these (one row of 6). Use game ids from js/games.js.
   featured: ["retrobowl", "slope", "snowrider", "subwaysurferslondon", "minecraftparkour", "escaperoad"],
   contactEmail: "gtp25promo@gmail.com",
-  contactNote: "IF YOU HAVE ANY COMPLAINTS (WILL BE IGNORED 99% OF THE TIME SINCE IM LAZY)",
+  contactNote: "IF YOU HAVE ANY COMPLAINTS",
+
+  // Limited-edition Christmas theme. The "claim it" popup only shows between these dates (visitor's local time;
+  // claimUntil is the first day it's NO LONGER claimable). Anyone who claims it keeps it forever, even after this ends.
+  christmas: { claimFrom: "2026-12-01", claimUntil: "2027-01-01" },
+
+  // Redeem codes (Settings → Redeem a code). Typed codes ignore upper/lower case and spaces.
+  // Each code gives a reward that stays unlocked in that browser forever. Right now the only reward type is
+  // "theme" (a key from THEMES in js/common.js). Note: anyone who reads this file's source can see these codes.
+  codes: {
+    LEGACY27: { theme: "legacy" },
+    NEWYEARS2027: { theme: "newyears" }
+  },
 
   // The single PANIC button (and the ` key) goes to one of these — pick which one in Settings.
   panic: [

@@ -9,12 +9,14 @@
   <script src="js/config.js"></script>
   <script src="js/games.js"></script>
   <script src="js/common.js"></script>
+  <script src="js/stats.js"></script>
 </head>
 <body>
   <header class="topbar solid" data-solid="always">
     <button class="burger" aria-label="All games"><span></span><span></span><span></span></button>
     <a class="brand" href="index.html"><img class="logo" src="assets/chip.gif" alt=""><b class="short-name">GTP</b></a>
     <div class="spacer"></div>
+    <a class="tbtn" href="stats.html" aria-label="Stats and achievements">🏆<span class="lbl"> STATS</span></a>
     <button class="tbtn gear" aria-label="Settings">⚙ SETTINGS</button>
     <a class="tbtn home" href="index.html">⌂ HOME</a>
   </header>
@@ -31,7 +33,7 @@
       <iframe id="game" allow="fullscreen *; autoplay *; gamepad *; clipboard-write *; pointer-lock *" allowfullscreen></iframe>
     </div>
     <div class="under-game">
-      <button class="btn big" id="fs-btn">⛶ FULLSCREEN</button>
+      <button class="btn big" id="fs-btn"><span class="fs-new">⛶ FULLSCREEN</span><span class="fs-old">Play in Fullscreen</span></button>
       <button class="btn" id="reload-btn">↻ RELOAD GAME</button>
     </div>
     <p class="play-tip">Fullscreen keeps your current run going — it doesn't reload the game. Saves are stored in this browser.
@@ -56,6 +58,7 @@
       document.title = game.name + " - " + S.shortName;
       frame.src = "games/" + game.id + ".html";
       GTP.addRecent(game.id);   // shows up in "Recently played" on the home page
+      GTPStats.startGame(game.id);   // play count + play time for stats & achievements
       const fb = document.getElementById("fav-btn");
       fb.dataset.fav = game.id; fb.style.display = "";
       GTP.syncFavUI();
@@ -67,6 +70,7 @@
 
     // Fullscreen the *existing* iframe so the game never reloads.
     function enterFs() {
+      GTPStats.event("fullscreen");
       const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
       if (req && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
         Promise.resolve(req.call(wrap)).catch(pseudoFs);

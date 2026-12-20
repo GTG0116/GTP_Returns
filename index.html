@@ -9,12 +9,14 @@
   <script src="js/config.js"></script>
   <script src="js/games.js"></script>
   <script src="js/common.js"></script>
+  <script src="js/stats.js"></script>
 </head>
 <body>
   <header class="topbar">
     <button class="burger" aria-label="All games"><span></span><span></span><span></span></button>
     <a class="brand" href="index.html"><img class="logo" src="assets/chip.gif" alt=""><b class="short-name">GTP</b></a>
     <div class="spacer"></div>
+    <a class="tbtn" href="stats.html" aria-label="Stats and achievements">🏆<span class="lbl"> STATS</span></a>
     <button class="tbtn" data-blank>ABOUT:BLANK</button>
     <button class="tbtn gear" aria-label="Settings">⚙ SETTINGS</button>
   </header>
@@ -29,10 +31,11 @@
   <div class="band"><h2>LINKS</h2></div>
   <div class="section">
     <div class="links">
-      <div class="btnrow three">
+      <div class="btnrow">
         <a class="btn" href="#" data-panic>PANIC BUTTON! (<span data-panic-name></span>)</a>
         <a class="btn" href="#" data-blank>OPEN IN ABOUT:BLANK</a>
         <a class="btn" href="#" id="random-btn">RANDOM GAME</a>
+        <a class="btn" href="stats.html">🏆 STATS &amp; ACHIEVEMENTS</a>
       </div>
       <div class="contact" id="contact"></div>
     </div>
@@ -82,7 +85,7 @@
     document.getElementById("contact").innerHTML =
       `CONTACT ME AT @<a href="mailto:${S.contactEmail}">${S.contactEmail.toUpperCase()} &nbsp;${S.contactNote}</a>`;
     document.getElementById("random-btn").addEventListener("click", e => {
-      e.preventDefault(); location.href = "play.html?g=" + G[Math.floor(Math.random() * G.length)].id; });
+      e.preventDefault(); GTPStats.event("random"); location.href = "play.html?g=" + G[Math.floor(Math.random() * G.length)].id; });
     document.getElementById("all-btn").addEventListener("click", e => {
       e.preventDefault(); document.querySelector(".burger").click(); });
 

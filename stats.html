@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stats &amp; Achievements</title>
+  <link rel="icon" type="image/png" href="assets/chip-frames/0.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/config.js"></script>
+  <script src="js/games.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/stats.js"></script>
+</head>
+<body>
+  <header class="topbar solid" data-solid="always">
+    <button class="burger" aria-label="All games"><span></span><span></span><span></span></button>
+    <a class="brand" href="index.html"><img class="logo" src="assets/chip.gif" alt=""><b class="short-name">GTP</b></a>
+    <div class="spacer"></div>
+    <button class="tbtn" data-blank>ABOUT:BLANK</button>
+    <button class="tbtn gear" aria-label="Settings">⚙ SETTINGS</button>
+    <a class="tbtn home" href="index.html">⌂ HOME</a>
+  </header>
+
+  <main class="stats-wrap">
+    <div class="stats-head">
+      <h1>YOUR STATS</h1>
+      <p id="since"></p>
+    </div>
+
+    <div class="stat-cards" id="cards"></div>
+
+    <div class="stats-cols">
+      <section class="spanel">
+        <div class="sp-head">
+          <h2>MOST PLAYED</h2>
+          <div class="seg" id="sort-seg" role="group" aria-label="Sort most played by">
+            <button data-sort="plays" class="on">BY PLAYS</button><button data-sort="time">BY TIME</button>
+          </div>
+        </div>
+        <div id="top-games"></div>
+      </section>
+
+      <section class="spanel">
+        <div class="sp-head"><h2>ALMOST THERE</h2></div>
+        <p class="sp-note">The achievements you're closest to unlocking.</p>
+        <div id="next-up"></div>
+      </section>
+    </div>
+
+    <section class="spanel" id="cat-panel">
+      <div class="sp-head"><h2>PLAY TIME BY CATEGORY</h2></div>
+      <div id="cats"></div>
+    </section>
+
+    <section class="spanel">
+      <div class="sp-head">
+        <h2>ALL ACHIEVEMENTS <small id="ach-count"></small></h2>
+        <div class="seg" id="filter-seg" role="group" aria-label="Show achievements">
+          <button data-f="all" class="on">ALL</button><button data-f="got">UNLOCKED</button><button data-f="todo">LOCKED</button>
+        </div>
+      </div>
+      <div class="ach-bar"><i id="ach-fill"></i></div>
+      <div id="ach-list"></div>
+    </section>
+
+    <p class="stats-foot">Stats and achievements are saved in this browser only (they carry over into about:blank tabs).
+      Time only counts while GTP is the tab you're looking at.
+      <a href="#" id="reset-stats">Reset my stats</a></p>
+  </main>
+
+  <footer>
+    Game files from the <a href="https://docs.google.com/document/d/1_FmH3BlSBQI7FGgAQL59-ZPe8eCxs35wel6JUyVaG8Q/" target="_blank" rel="noopener">Ultimate Game Stash</a>. All games belong to their original creators.
+  </footer>
+
+  <script>
+    const S = window.SITE, G = window.GAMES, T = window.GTPStats;
+    document.querySelectorAll(".short-name").forEach(e => e.textContent = S.shortName);
+    document.title = "Stats & Achievements - " + S.shortName;
+    const $ = id => document.getElementById(id);
+    const esc = GTP.esc, fmt = T.fmtDur;
+    let sortBy = "plays", filter = "all";
+
+    function bar(pct) { return `<div class="pbar"><i style="width:${Math.round(pct * 100)}%"></i></div>`; }
+    function pic(g) {
+      return g.img ? `<img src="${g.img}" alt="">` : `<span style="background:${GTP.grad(g)}">${esc(g.name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase())}</span>`;
+    }
+    function dateStr(t) { return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); }
+    function progText(a, v) { return a.time ? `${fmt(v, true)} / ${fmt(a.goal)}` : `${Math.min(v, a.goal).toLocaleString()} / ${a.goal.toLocaleString()}`; }
+
+    function render() {
+      const s = T.load(), A = T.achievements;
+      const [cur, best] = T.streaks(s.days);
+      const got = A.filter(a => s.unlocked[a.id]).length;
+      const games = Object.keys(s.plays).map(id => ({ g: G.find(x => x.id === id), n: s.plays[id], ms: s.gameMs[id] || 0 })).filter(x => x.g);
+      const byPlays = games.slice().sort((a, b) => b.n - a.n || b.ms - a.ms);
+      const byTime = games.slice().sort((a, b) => b.ms - a.ms || b.n - a.n);
+      const top = byPlays[0], topT = byTime[0];
+
+      $("since").textContent = `Playing since ${dateStr(s.first)} · ${s.days.length} day${s.days.length === 1 ? "" : "s"} visited`;
+
+      // ---- overview cards ----
+      const cards = [
+        ["⏱️", fmt(s.playMs, true), "Total play time"],
+        ["🌐", fmt(s.siteMs, true), "Time on GTP"],
+        ["🎮", s.launches.toLocaleString(), "Games played"],
+        ["🧭", `${T.uniqueGames(s)}<small> / ${G.length}</small>`, "Different games tried"],
+        ["👑", top ? esc(top.g.name) : "—", top ? `Most played · ${top.n} play${top.n === 1 ? "" : "s"}` : "Most played game"],
+        ["⌛", topT && topT.ms ? esc(topT.g.name) : "—", topT && topT.ms ? `Most time · ${fmt(topT.ms, true)}` : "Most time in one game"],
+        ["🔥", `${cur}<small> day${cur === 1 ? "" : "s"}</small>`, `Current streak · best ${best}`],
+        ["🛋️", fmt(s.longestSession, true), "Longest sitting"],
+        ["⭐", GTP.favs().length, "Favorite games"],
+        ["📈", s.launches ? fmt(s.playMs / s.launches) : "—", "Average per game"],
+        ["🏆", `${got}<small> / ${A.length}</small>`, "Achievements unlocked"],
+        ["🎄", GTP.hasUnlock("christmas") ? "Owned" : (GTP.xmasWindow().open ? "Claim!" : "Missed"), "Limited Christmas theme"]
+      ];
+      $("cards").innerHTML = cards.map(([i, v, l]) => `<div class="scard"><span class="si">${i}</span><b>${v}</b><span class="sl">${l}</span></div>`).join("");
+
+      // ---- most played ----
+      const list = (sortBy === "plays" ? byPlays : byTime).slice(0, 10);
+      const maxV = list.length ? (sortBy === "plays" ? list[0].n : list[0].ms) || 1 : 1;
+      $("top-games").innerHTML = list.length ? list.map((x, i) => `
+        <a class="trow" href="play.html?g=${encodeURIComponent(x.g.id)}">
+          <em>${i + 1}</em>${pic(x.g)}
+          <div class="tmain"><b>${esc(x.g.name)}</b>${bar((sortBy === "plays" ? x.n : x.ms) / maxV)}</div>
+          <div class="tnums"><b>${sortBy === "plays" ? x.n + (x.n === 1 ? " play" : " plays") : fmt(x.ms, true)}</b>
+            <small>${sortBy === "plays" ? fmt(x.ms, true) : x.n + (x.n === 1 ? " play" : " plays")}</small></div>
+        </a>`).join("") : `<p class="empty">No games played yet. <a href="index.html">Go play something!</a></p>`;
+
+      // ---- almost there ----
+      const xmasGone = !GTP.xmasWindow().open;
+      const todo = A.filter(a => !s.unlocked[a.id] && !(a.limited && xmasGone))
+        .map(a => Object.assign({ a }, T.progress(a, s)))
+        .sort((x, y) => y.pct - x.pct || x.a.goal - y.a.goal);
+      // one per ladder: only the next tier of each series shows up here
+      const seen = new Set(), next = [];
+      for (const t of todo) { const key = t.a.group + t.a.icon; if (!seen.has(key)) { seen.add(key); next.push(t); } if (next.length === 6) break; }
+      $("next-up").innerHTML = next.map(({ a, v, pct }) => `
+        <div class="nrow"><span class="ai">${a.icon}</span>
+          <div class="tmain"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small>${bar(pct)}</div>
+          <div class="tnums"><b>${Math.floor(pct * 100)}%</b><small>${progText(a, v)}</small></div></div>`).join("")
+        || `<p class="empty">You've unlocked everything. Seriously impressive.</p>`;
+
+      // ---- categories ----
+      const catMs = {};
+      games.forEach(x => { catMs[x.g.cat] = (catMs[x.g.cat] || 0) + x.ms; });
+      const catList = window.CATEGORIES.map(c => ({ c, ms: catMs[c.key] || 0, n: games.filter(x => x.g.cat === c.key).reduce((a, x) => a + x.n, 0) }))
+        .sort((a, b) => b.ms - a.ms || b.n - a.n);
+      const catMax = Math.max(1, ...catList.map(x => x.ms));
+      $("cat-panel").style.display = games.length ? "" : "none";
+      $("cats").innerHTML = catList.map(x => `
+        <div class="crow"><span>${esc(x.c.title)}</span>${bar(x.ms / catMax)}<b>${fmt(x.ms, true)}</b><small>${x.n} play${x.n === 1 ? "" : "s"}</small></div>`).join("");
+
+      // ---- all achievements ----
+      $("ach-count").textContent = `(${got} / ${A.length})`;
+      $("ach-fill").style.width = Math.round(got / A.length * 100) + "%";
+      const groups = [];
+      A.forEach(a => { let g = groups.find(x => x.name === a.group); if (!g) groups.push(g = { name: a.group, items: [] }); g.items.push(a); });
+      $("ach-list").innerHTML = groups.map(g => {
+        const items = g.items.filter(a => filter === "all" || (filter === "got") === !!s.unlocked[a.id]);
+        if (!items.length) return "";
+        const n = g.items.filter(a => s.unlocked[a.id]).length;
+        return `<h3>${esc(g.name.toUpperCase())} <small>${n} / ${g.items.length}</small></h3><div class="ach-grid">${items.map(a => {
+          const on = s.unlocked[a.id], { v, pct } = T.progress(a, s), gone = !on && a.limited && xmasGone;
+          const foot = on ? `<span class="done">✔ Unlocked ${dateStr(on)}</span>`
+            : gone ? `<span class="gone">Limited edition · no longer available</span>`
+            : `${bar(pct)}<span class="pt">${progText(a, v)}</span>`;
+          return `<div class="ach${on ? " on" : ""}${gone ? " gone" : ""}${a.limited ? " limited" : ""}">
+            <span class="ai">${a.icon}</span><div><b>${esc(a.name)}</b>${a.limited ? `<i class="ltag">LIMITED</i>` : ""}
+            <small>${esc(a.desc)}</small>${foot}</div></div>`;
+        }).join("")}</div>`;
+      }).join("") || `<p class="empty">Nothing here yet.</p>`;
+    }
+
+    $("sort-seg").addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      sortBy = b.dataset.sort; $("sort-seg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); render();
+    });
+    $("filter-seg").addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      filter = b.dataset.f; $("filter-seg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); render();
+    });
+    $("reset-stats").addEventListener("click", e => {
+      e.preventDefault();
+      if (confirm("Reset ALL your stats and achievements? This can't be undone.\n(Your favorites, settings and the Christmas theme are kept.)")) { T.reset(); render(); GTP.toast("Stats reset."); }
+    });
+
+    let pending = 0;   // stats change every few seconds; redraw at most once per frame
+    document.addEventListener("gtp:stats", () => { if (!pending) pending = requestAnimationFrame(() => { pending = 0; render(); }); });
+    document.addEventListener("DOMContentLoaded", () => { T.event("statsView"); render(); });
+  </script>
+</body>
+</html>

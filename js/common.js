@@ -26,8 +26,29 @@
     dark:     { name: "Dark",           bg: "#16181d", band: "#252932", ink: "#e8e9ec", bandInk: "#ffffff", btn: "#2b2f38", btnInk: "#eeeeee", btnLine: "rgba(255,255,255,.18)", hover: "#373c47", panel: "#1e2128", panelInk: "#e8e9ec", muted: "#a0a5b0", line: "#444a55", accent: "#8fb2ff" },
     redblack: { name: "Red & Black",    bg: "#111111", band: "#b3121b", ink: "#f2f2f2", bandInk: "#ffffff", btn: "#1c1c1c", btnInk: "#ffffff", btnLine: "#b3121b", hover: "#2c1416", panel: "#161616", panelInk: "#eeeeee", muted: "#a8a8a8", line: "#3a3a3a", accent: "#ff3b45" },
     forest:   { name: "Forest",         bg: "#e6eddf", band: "#2f5d3a", ink: "#1f2a1f", bandInk: "#f3f7ee", btn: "#fbfdf8", btnInk: "#1f2a1f", btnLine: "rgba(31,42,31,.3)", hover: "#dbe7d1", panel: "#fbfdf8", panelInk: "#1f2a1f", muted: "#56654f", line: "#b9c8ae", accent: "#2f5d3a" },
-    sunset:   { name: "Sunset",         bg: "#ffb26b", band: "#6a2c70", ink: "#2b1630", bandInk: "#ffffff", btn: "#fff8f0", btnInk: "#2b1630", btnLine: "rgba(43,22,48,.3)", hover: "#ffe3c7", panel: "#fff8f0", panelInk: "#2b1630", muted: "#6d5470", line: "#e6c9b0", accent: "#6a2c70" }
+    sunset:   { name: "Sunset",         bg: "#ffb26b", band: "#6a2c70", ink: "#2b1630", bandInk: "#ffffff", btn: "#fff8f0", btnInk: "#2b1630", btnLine: "rgba(43,22,48,.3)", hover: "#ffe3c7", panel: "#fff8f0", panelInk: "#2b1630", muted: "#6d5470", line: "#e6c9b0", accent: "#6a2c70" },
+    // limited edition: only listed in Settings once claimed (see "limited-edition themes" below)
+    christmas:{ name: "🎄 Christmas (Limited Edition)", limited: true, decor: "christmas",
+                bg: "#14532d", band: "#b91c1c", ink: "#fff8ee", bandInk: "#ffffff", btn: "#fff8ee", btnInk: "#8b1a1a", btnLine: "rgba(0,0,0,.3)", hover: "#fde4e1", panel: "#fffaf3", panelInk: "#1f2a1f", muted: "#5b6b5b", line: "#dccfb8", accent: "#b91c1c" },
+    // code reward (LEGACY27): the old Google Sites GTP colors + the old "Play in Fullscreen" button (css: html.theme-legacy)
+    legacy:   { name: "🔑 Legacy (Code Reward)", limited: true, decor: "legacy",
+                bg: "#3c78d8", band: "#1c4587", ink: "#1d1d1d", bandInk: "#ffffff", btn: "#6fa8dc", btnInk: "#1d1d1d", btnLine: "#6fa8dc", hover: "#8bbbe5", panel: "#ffffff", panelInk: "#1d1d1d", muted: "#555555", line: "#bbbbbb", accent: "#1c4587" },
+    // code reward (NEWYEARS2027): midnight + gold, fireworks, skyline, party hat (css: html.theme-newyears)
+    newyears: { name: "🎆 New Year's 2027 (Code Reward)", limited: true, decor: "newyears",
+                bg: "#0b0d1e", band: "#1b1447", ink: "#f4ecd2", bandInk: "#ffd970", btn: "#181b38", btnInk: "#ffe08a", btnLine: "#b8912e", hover: "#272a52", panel: "#12142b", panelInk: "#ece6d4", muted: "#a09cbd", line: "#34365e", accent: "#ffc94a" }
   };
+
+  // ---------- limited-edition themes (claimed once, kept forever) ----------
+  const UNLOCK_KEY = "gtp-unlocks";
+  function unlocks() { try { const o = JSON.parse(localStorage.getItem(UNLOCK_KEY) || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+  function hasUnlock(k) { return !!unlocks()[k]; }
+  function addUnlock(k) { const o = unlocks(); if (!o[k]) { o[k] = Date.now(); try { localStorage.setItem(UNLOCK_KEY, JSON.stringify(o)); } catch (e) {} } }
+  function parseDay(d) { return d ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? d + "T00:00:00" : d) : null; }   // date-only = local midnight
+  function xmasWindow() {
+    const c = S.christmas || {}, from = parseDay(c.claimFrom), until = parseDay(c.claimUntil), now = new Date();
+    return { from, until, open: (!from || now >= from) && (!until || now < until), over: !!until && now >= until };
+  }
+  function themeAllowed(k) { return !!THEMES[k] && (!THEMES[k].limited || hasUnlock(k)); }
   function hexRgb(h) { h = h.replace("#", ""); if (h.length === 3) h = h.split("").map(c => c + c).join(""); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
   function lum(h) { const [r, g, b] = hexRgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; }
   function onColor(h) { return lum(h) > .45 ? "#1d1d1d" : "#ffffff"; }
@@ -42,13 +63,124 @@
       panel, panelInk, muted: mix(panelInk, panel, .4), line: mix(panelInk, panel, .7), accent };
   }
   function applyTheme() {
-    const t = settings.theme === "custom" ? customTheme(settings.customTheme) : (THEMES[settings.theme] || THEMES.default);
+    const t = settings.theme === "custom" ? customTheme(settings.customTheme) : (themeAllowed(settings.theme) ? THEMES[settings.theme] : THEMES.default);
     const r = document.documentElement.style;
     const map = { light: t.bg, dark: t.band, ink: t.ink, "band-ink": t.bandInk, btn: t.btn, "btn-ink": t.btnInk, "btn-line": t.btnLine,
       hover: t.hover, panel: t.panel, "panel-ink": t.panelInk, muted: t.muted, line: t.line, accent: t.accent };
     for (const k in map) r.setProperty("--" + k, map[k]);
+    const xmas = t.decor === "christmas";
+    document.documentElement.classList.toggle("theme-christmas", xmas);   // trees, lights, snow caps (css/style.css)
+    document.documentElement.classList.toggle("theme-legacy", t.decor === "legacy");   // old hero color + old fullscreen button
+    document.documentElement.classList.toggle("theme-newyears", t.decor === "newyears");   // skyline, gold streamer, party hat
+    setSnow(xmas);
+    setFireworks(t.decor === "newyears");
+  }
+
+  // ---------- fireworks (New Year's theme) ----------
+  let fw = null;
+  function setFireworks(on) {
+    if (!document.body) return;                 // still in <head>: DOMContentLoaded calls applyTheme() again
+    if (!on) { if (fw) { fw.stop(); fw = null; } return; }
+    if (fw) return;
+    const cv = document.createElement("canvas"); cv.className = "snow fireworks"; cv.setAttribute("aria-hidden", "true");
+    document.body.appendChild(cv);
+    const ctx = cv.getContext("2d"), reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const COLORS = ["#ffd24a", "#ff4d8d", "#4de1ff", "#b388ff", "#7dff9b", "#ff8a3d", "#ffffff"];
+    let W = 0, H = 0, rockets = [], sparks = [], raf = 0, lt = 0, next = 0;
+    const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
+    function launch() {
+      const x = rnd(W * .08, W * .92), ty = rnd(H * .12, H * .5);
+      rockets.push({ x, y: H + 4, vx: rnd(-.6, .6), vy: -Math.sqrt(2 * .09 * (H - ty)), c: pick(COLORS) });
+    }
+    function burst(x, y, c) {
+      const c2 = Math.random() < .35 ? pick(COLORS) : c, n = Math.round(rnd(46, 72)), sp = rnd(2.2, 3.6), ring = Math.random() < .25;
+      for (let i = 0; i < n && sparks.length < 700; i++) {
+        const a = (i / n) * 6.283 + rnd(-.08, .08), v = ring ? sp : sp * Math.sqrt(Math.random());
+        sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rnd(55, 85), max: 85, c: i % 3 ? c : c2, r: rnd(1.1, 2.1) });
+      }
+    }
+    function size() {
+      const d = Math.min(window.devicePixelRatio || 1, 1.5); W = innerWidth; H = innerHeight;
+      cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+    }
+    function step(t) {
+      const k = lt ? Math.min((t - lt) / 16.7, 3) : 1; lt = t;   // same speed on 60Hz and 144Hz screens
+      if (t > next) { launch(); if (Math.random() < .3) launch(); next = t + rnd(650, 1500); }
+      ctx.globalCompositeOperation = "destination-out";            // fade the last frame: leaves glowing trails
+      ctx.fillStyle = "rgba(0,0,0," + Math.min(.28 * k, .8) + ")"; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const r = rockets[i];
+        r.x += r.vx * k; r.y += r.vy * k; r.vy += .09 * k;
+        ctx.globalAlpha = 1; ctx.fillStyle = "#fff3c4"; ctx.beginPath(); ctx.arc(r.x, r.y, 1.6, 0, 6.283); ctx.fill();
+        if (r.vy >= -.4) { burst(r.x, r.y, r.c); rockets.splice(i, 1); }
+      }
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const p = sparks[i];
+        p.vx *= Math.pow(.975, k); p.vy = p.vy * Math.pow(.975, k) + .045 * k; p.x += p.vx * k; p.y += p.vy * k; p.life -= k;
+        if (p.life <= 0) { sparks.splice(i, 1); continue; }
+        const f = p.life / p.max;
+        ctx.globalAlpha = f > .3 ? 1 : f / .3 * (Math.random() < .85 ? 1 : .2);   // twinkle as they die out
+        ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
+      }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+      raf = requestAnimationFrame(step);
+    }
+    function still() {   // reduced motion: a few frozen bursts instead of an animation
+      ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = "lighter";
+      for (let b = 0; b < 4; b++) {
+        const x = W * (.15 + b * .23), y = H * rnd(.15, .35), c = COLORS[b], n = 40;
+        for (let i = 0; i < n; i++) { const a = i / n * 6.283, d = 40 * Math.sqrt(Math.random()) + 20;
+          ctx.globalAlpha = .55; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.6, 0, 6.283); ctx.fill(); }
+      }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+    }
+    const onResize = () => { size(); if (reduce) still(); };
+    addEventListener("resize", onResize); size();
+    if (reduce) still(); else raf = requestAnimationFrame(step);
+    fw = { stop() { cancelAnimationFrame(raf); removeEventListener("resize", onResize); cv.remove(); } };
+  }
+
+  // ---------- falling snow (Christmas theme) ----------
+  let snow = null;
+  function setSnow(on) {
+    if (!document.body) return;                 // still in <head>: DOMContentLoaded calls applyTheme() again
+    if (!on) { if (snow) { snow.stop(); snow = null; } return; }
+    if (snow) return;
+    const cv = document.createElement("canvas"); cv.className = "snow"; cv.setAttribute("aria-hidden", "true");
+    document.body.appendChild(cv);
+    const ctx = cv.getContext("2d"), reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let W = 0, H = 0, flakes = [], raf = 0, lt = 0;
+    const mk = anyY => ({ x: Math.random() * W, y: anyY ? Math.random() * H : -6, r: .8 + Math.random() * 2.6,
+      vy: .35 + Math.random() * .9, ph: Math.random() * 6.28, sw: .3 + Math.random() * .8, o: .45 + Math.random() * .5 });
+    function draw() {
+      ctx.clearRect(0, 0, W, H); ctx.fillStyle = "#fff";
+      for (const f of flakes) { ctx.globalAlpha = f.o; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill(); }
+    }
+    function size() {
+      const d = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+      cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+      const n = Math.round(Math.min(150, W * H / 9000));
+      while (flakes.length < n) flakes.push(mk(true)); flakes.length = n;
+      draw();
+    }
+    function step(t) {
+      const k = lt ? Math.min((t - lt) / 16.7, 3) : 1; lt = t;   // same speed on 60Hz and 144Hz screens
+      for (const f of flakes) {
+        f.y += f.vy * (.6 + f.r / 3) * k; f.ph += (.01 + f.sw * .01) * k; f.x += Math.sin(f.ph) * f.sw * .6 * k;
+        if (f.y > H + 6) Object.assign(f, mk(false));
+        if (f.x > W + 6) f.x = -6; else if (f.x < -6) f.x = W + 6;
+      }
+      draw(); raf = requestAnimationFrame(step);
+    }
+    addEventListener("resize", size); size();
+    if (!reduce) raf = requestAnimationFrame(step);   // reduced motion: snow stays still
+    snow = { stop() { cancelAnimationFrame(raf); removeEventListener("resize", size); cv.remove(); } };
   }
   applyTheme(); // runs in <head>, before the page paints, so there's no flash of the default colors
+
+  // achievements/stats hook (js/stats.js); harmless if that file isn't loaded
+  function track(type, data) { try { if (window.GTPStats) window.GTPStats.event(type, data); } catch (e) {} }
 
   // ---------- about:blank detection ----------
   function topDoc() { try { return window.top !== window.self && window.top.location.href === "about:blank" ? window.top.document : null; } catch (e) { return null; } }
@@ -92,6 +224,7 @@
   }
   function currentPanic() { const all = allPanics(); return all.find(p => p.key === settings.panicSel) || all[0]; }
   function panic() {
+    track("panic");
     const url = currentPanic().url;
     try { window.top.location.replace(url); } catch (e) { location.replace(url); }
   }
@@ -105,6 +238,7 @@
     const target = new URL(path || (location.pathname + location.search), location.href).href;
     const w = window.open("about:blank", "_blank");
     if (!w) { toast("Popup blocked — allow popups for this site, then click again."); return; }
+    track("blank");
     const d = w.document;
     const c = currentCloak();
     d.title = c.title || "Google Classroom";
@@ -167,6 +301,7 @@
     const a = favs(), i = a.indexOf(id);
     if (i >= 0) a.splice(i, 1); else a.unshift(id);   // newest favorite first
     writeList(FAV_KEY, a); syncFavUI();
+    track("fav");
     return i < 0;
   }
   function recent() { return readList(REC_KEY); }
@@ -219,7 +354,8 @@
     });
     const cloakOpts = groups.map(g => g.name ? `<optgroup label="${esc(g.name)}">${g.items.join("")}</optgroup>` : g.items.join("")).join("")
       + `<option value="custom">Custom…</option>`;
-    const themeOpts = Object.entries(THEMES).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join("") + `<option value="custom">Custom…</option>`;
+    const themeOpts = () => Object.entries(THEMES).filter(([k]) => themeAllowed(k))
+      .map(([k, t]) => `<option value="${k}">${t.name}</option>`).join("") + `<option value="custom">Custom…</option>`;
 
     const wrap = document.createElement("div");
     wrap.innerHTML = `
@@ -236,13 +372,29 @@
       <div class="dhead"><h3>SETTINGS</h3><button class="x" data-close aria-label="Close">×</button></div>
 
       <h4>Color scheme</h4>
-      <select id="theme-sel" aria-label="Color scheme">${themeOpts}</select>
+      <select id="theme-sel" aria-label="Color scheme">${themeOpts()}</select>
+      <div class="xmas-banner" id="xmas-banner" style="display:none">
+        <b>🎄 LIMITED EDITION</b> The Christmas theme can only be claimed until <span data-xmas-last></span>. Claim it and it's yours forever.
+        <button class="btn" id="xmas-claim-btn">🎁 CLAIM CHRISTMAS THEME</button>
+      </div>
+      <div class="redeem">
+        <label for="code-in">Redeem a code</label>
+        <div class="redeem-row">
+          <input type="text" id="code-in" placeholder="Enter code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40">
+          <button class="btn" id="code-btn">REDEEM</button>
+        </div>
+        <div class="redeem-msg" id="code-msg" role="status" aria-live="polite"></div>
+      </div>
       <div id="theme-custom" class="colors" style="display:none">
         <label>Background <input type="color" data-c="bg"></label>
         <label>Header bands <input type="color" data-c="band"></label>
         <label>Text <input type="color" data-c="ink"></label>
         <label>Buttons <input type="color" data-c="btn"></label>
       </div>
+
+      <h4>Achievements</h4>
+      <div class="note">Earn achievements by playing games, spending time here, and trying things out.</div>
+      <div class="row"><a class="btn" href="stats.html">🏆 STATS &amp; ACHIEVEMENTS</a></div>
 
       <h4>Tab cloak</h4>
       <label for="cloak-sel">Make this tab look like…</label>
@@ -331,7 +483,7 @@
       settings.theme = ts.value;
       tc.querySelectorAll("input").forEach(inp => { settings.customTheme[inp.dataset.c] = inp.value; });
       tc.style.display = settings.theme === "custom" ? "grid" : "none";
-      save(settings); applyTheme();
+      save(settings); applyTheme(); track("theme", settings.theme);
     };
     ts.addEventListener("change", () => {
       // starting a custom theme from whatever's showing makes tweaking easier
@@ -344,6 +496,20 @@
     });
     tc.querySelectorAll("input").forEach(inp => inp.addEventListener("input", updTheme));
     tc.style.display = settings.theme === "custom" ? "grid" : "none";
+    if (ts.value !== settings.theme) ts.value = "default";   // e.g. a limited theme that isn't claimed in this browser
+    syncXmasUI();
+    $("xmas-claim-btn").addEventListener("click", claimXmas);
+
+    // redeem codes
+    const ci = $("code-in"), cm = $("code-msg");
+    const doRedeem = () => {
+      const r = redeemCode(ci.value);
+      cm.textContent = r.msg; cm.className = "redeem-msg " + (r.ok ? "ok" : "bad");
+      if (r.ok) { ci.value = ""; tc.style.display = "none"; }
+    };
+    $("code-btn").addEventListener("click", doRedeem);
+    ci.addEventListener("keydown", e => { if (e.key === "Enter") doRedeem(); });
+    ci.addEventListener("input", () => { cm.textContent = ""; cm.className = "redeem-msg"; });
 
     // cloak
     const sel = $("cloak-sel"), cust = $("cloak-custom"), ti = $("cloak-title"), ic = $("cloak-icon");
@@ -360,7 +526,7 @@
       settings.cloak = sel.value === "custom" ? "custom" : Number(sel.value);
       settings.customTitle = ti.value; settings.customIcon = ic.value;
       cust.style.display = settings.cloak === "custom" ? "block" : "none";
-      save(settings); applyCloak(); showPrev();
+      save(settings); applyCloak(); showPrev(); track("cloak", settings.cloak);
     };
     sel.addEventListener("change", updCloak); ti.addEventListener("input", updCloak); ic.addEventListener("input", updCloak);
     $("cloak-rand").addEventListener("click", () => {
@@ -418,6 +584,83 @@
     $("set-blank").addEventListener("click", () => openBlank());
   }
 
+  // ---------- limited-edition Christmas theme: claim popup + settings banner ----------
+  const XMAS_LATER = "gtp-xmas-later";
+  const lastDay = w => w.until ? new Date(w.until - 1).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+  function timeLeft(w) {
+    if (!w.until) return "";
+    const ms = Math.max(0, w.until - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4);
+    return d ? `${d} day${d === 1 ? "" : "s"}, ${h} hour${h === 1 ? "" : "s"}` : h ? `${h} hour${h === 1 ? "" : "s"}, ${m} min` : `${m} min`;
+  }
+  function syncXmasUI() {
+    const w = xmasWindow(), canClaim = w.open && !hasUnlock("christmas");
+    const b = document.getElementById("xmas-banner"); if (b) b.style.display = canClaim ? "" : "none";
+    document.querySelectorAll("[data-xmas-last]").forEach(e => e.textContent = lastDay(w) || "the holidays are over");
+    const ts = document.getElementById("theme-sel");
+    if (ts) {
+      const keep = settings.theme;
+      ts.innerHTML = Object.entries(THEMES).filter(([k]) => themeAllowed(k))
+        .map(([k, t]) => `<option value="${k}">${t.name}</option>`).join("") + `<option value="custom">Custom…</option>`;
+      ts.value = keep; if (ts.value !== keep) ts.value = "default";
+    }
+  }
+  function claimXmas() {
+    if (!hasUnlock("christmas")) {
+      if (!xmasWindow().open) { toast("Sorry — the Christmas theme can't be claimed anymore."); return; }
+      addUnlock("christmas");
+    }
+    settings.theme = "christmas"; save(settings); applyTheme(); syncXmasUI();
+    const m = document.querySelector(".xmas-modal"); if (m) m.remove();
+    toast("🎄 Christmas theme claimed! It's yours forever — switch themes anytime in ⚙ Settings.");
+    track("claim", "christmas"); track("theme", "christmas");
+  }
+  // ---------- redeem codes (codes live in js/config.js; rewards are kept forever in gtp-unlocks) ----------
+  function redeemCode(raw) {
+    const code = String(raw || "").replace(/\s+/g, "").toUpperCase();
+    if (!code) return { ok: false, msg: "Type a code first." };
+    const codes = S.codes || {};
+    const key = Object.keys(codes).find(k => k.replace(/\s+/g, "").toUpperCase() === code);
+    const reward = key && codes[key];
+    if (!reward || !THEMES[reward.theme]) return { ok: false, msg: "That code isn't valid. Check the spelling and try again." };
+    const k = reward.theme, name = THEMES[k].name.replace(/^\W+\s*/, "").replace(/\s*\(.*\)$/, "");   // "🔑 Legacy (Code Reward)" → "Legacy"
+    const had = hasUnlock(k);
+    addUnlock(k); addUnlock("code:" + code);
+    settings.theme = k; save(settings); applyTheme(); syncXmasUI();
+    track("claim", k); track("theme", k);
+    return { ok: true, msg: had ? `Already redeemed — switched back to the ${name} theme.`
+                                : `Code redeemed! The ${name} theme is now yours forever. Switch anytime in Color scheme.` };
+  }
+
+  function xmasPopup() {
+    const w = xmasWindow();
+    if (!w.open || hasUnlock("christmas") || document.getElementById("game")) return;   // never interrupt a game
+    let later = 0; try { later = Number(localStorage.getItem(XMAS_LATER)) || 0; } catch (e) {}
+    if (Date.now() - later < 6 * 36e5) return;   // "Maybe later" hides it for 6 hours
+    const m = document.createElement("div");
+    m.className = "xmas-modal";
+    m.innerHTML = `
+      <div class="xmas-card" role="dialog" aria-modal="true" aria-labelledby="xm-title">
+        <div class="xm-flakes" aria-hidden="true"></div>
+        <button class="xm-x" aria-label="Close">×</button>
+        <div class="xm-badge">★ LIMITED EDITION ★</div>
+        <div class="xm-trees" aria-hidden="true"><i></i><i></i><i></i></div>
+        <h2 id="xm-title">CHRISTMAS THEME</h2>
+        <p>Red &amp; green colors, falling snow, and Christmas trees all over the site.</p>
+        <p class="xm-time">Only claimable until <b>${esc(lastDay(w))}</b>${w.until ? ` — <span class="xm-left">${timeLeft(w)}</span> left` : ""}.<br>
+          Claim it now and you keep it <b>forever</b>, even after the holidays.</p>
+        <div class="xm-btns"><button class="btn xm-claim">🎁 CLAIM IT</button><button class="btn xm-later">MAYBE LATER</button></div>
+      </div>`;
+    document.body.appendChild(m);
+    const later_ = () => { try { localStorage.setItem(XMAS_LATER, String(Date.now())); } catch (e) {} m.remove(); clearInterval(tick); };
+    const tick = setInterval(() => { const s = m.querySelector(".xm-left"); if (!document.body.contains(m)) clearInterval(tick); else if (s) s.textContent = timeLeft(xmasWindow()); }, 30000);
+    m.querySelector(".xm-claim").addEventListener("click", () => { clearInterval(tick); claimXmas(); });
+    m.querySelector(".xm-later").addEventListener("click", later_);
+    m.querySelector(".xm-x").addEventListener("click", later_);
+    m.addEventListener("click", e => { if (e.target === m) later_(); });
+    document.addEventListener("keydown", function k(e) { if (e.key === "Escape" && document.body.contains(m)) { later_(); document.removeEventListener("keydown", k); } });
+    setTimeout(() => m.querySelector(".xm-claim").focus(), 50);
+  }
+
   // ---------- wire up ----------
   document.addEventListener("keydown", e => {
     const tag = (e.target.tagName || "").toLowerCase();
@@ -427,8 +670,10 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     pageTitle = document.title;
+    applyTheme();   // again now that <body> exists, for the snow
     buildPanels();
     applyCloak();
+    setTimeout(xmasPopup, 900);
     document.querySelectorAll("[data-blank]").forEach(b => {
       if (inBlank) { b.style.display = "none"; return; }   // already in about:blank
       b.addEventListener("click", e => { e.preventDefault(); openBlank(); });
@@ -442,6 +687,7 @@
     }
   });
 
-  window.GTP = { openBlank, panic, toast, tileHTML, inBlank, applyCloak,
-    favs, isFav, toggleFav, recent, addRecent, clearRecent, byIds, syncFavUI };
+  window.GTP = { openBlank, panic, toast, tileHTML, inBlank, applyCloak, esc, grad,
+    favs, isFav, toggleFav, recent, addRecent, clearRecent, byIds, syncFavUI,
+    THEMES, unlocks, hasUnlock, xmasWindow, claimXmas, redeemCode };
 })();

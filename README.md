@@ -39,6 +39,21 @@ Static games site — no build step. Every game is a single HTML file in `games/
 - ABOUT:BLANK is in the top bar on every page and on each game page. It opens a new about:blank tab running the site; your saves carry over and the original tab is left alone.
 - Fullscreen (under the game) fullscreens the running game, so it keeps going instead of reloading.
 - Panic button + the ` (backtick) key jump to the option picked in Settings. Built-in options live in `panic` in `js/config.js`.
+- **Limited-edition Christmas theme**: red & green, falling snow, Christmas trees, candy-cane bands, lights under the top bar and a Santa hat on the logo.
+  While it's claimable (`christmas.claimFrom` / `claimUntil` in `js/config.js`) a popup offers it on the home and stats pages ("Maybe later" hides it for 6 hours) and Settings shows a claim banner.
+  Once someone claims it, it stays in their Color scheme list forever, even after the window closes. People who never claimed it can't pick it.
+- **Redeem codes** (⚙ Settings → Color scheme → Redeem a code): codes live in `codes` in `js/config.js`, are case-insensitive, and unlock a reward
+  that stays forever in that browser (saved with the Christmas claim in `gtp-unlocks`). Current codes: `LEGACY27` → **Legacy** theme (the old
+  Google Sites colors: lighter blue header, darker blue sections, light-blue buttons, and the old rounded "Play in Fullscreen" button).
+  `NEWYEARS2027` → **New Year's 2027** theme (midnight navy + gold, fireworks bursting across the page, a city skyline with lit
+  windows along the bottom of the home header, gold glitter section edges with twinkling sparkles, a shimmering streamer under the
+  top bar and a party hat on the logo). Redeeming it also unlocks the "Happy New Year!" achievement; "Fresh Start" is for visiting on Jan 1.
+  Codes are visible to anyone who reads the site's source.
+- **Stats & achievements** (`stats.html`, logic in `js/stats.js`, saved in this browser): total play time, time on site, games played, different games tried, most played (by plays or time),
+  streaks, longest sitting, play time per category, the achievements you're closest to, and every achievement with progress bars.
+  Time ladders start at 10 minutes and double each tier (10m, 20m, 40m, 1h 20m…) for both play time and time on site. Others cover games played, trying games, favorites,
+  tab cloaks, themes, panic, about:blank, fullscreen, visit streaks, night owl/early bird and the Christmas theme. A pop-up appears when one unlocks.
+  Time only counts while the tab is visible, and only once if GTP is open in two tabs.
 
 ## Gamepad error fix
 Some game engines check for controllers every frame, and Chrome throws
