@@ -10,6 +10,7 @@
   <script src="js/games.js"></script>
   <script src="js/common.js"></script>
   <script src="js/stats.js"></script>
+  <script src="js/account.js"></script>
 </head>
 <body>
   <header class="topbar solid" data-solid="always">
@@ -63,7 +64,7 @@
       <div id="ach-list"></div>
     </section>
 
-    <p class="stats-foot">Stats and achievements are saved in this browser only (they carry over into about:blank tabs).
+    <p class="stats-foot"><span data-account-status>Saved in this browser only.</span>
       Time only counts while GTP is the tab you're looking at.
       <a href="#" id="reset-stats">Reset my stats</a></p>
   </main>
@@ -179,9 +180,12 @@
       const b = e.target.closest("button"); if (!b) return;
       filter = b.dataset.f; $("filter-seg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); render();
     });
-    $("reset-stats").addEventListener("click", e => {
+    $("reset-stats").addEventListener("click", async e => {
       e.preventDefault();
-      if (confirm("Reset ALL your stats and achievements? This can't be undone.\n(Your favorites, settings and the Christmas theme are kept.)")) { T.reset(); render(); GTP.toast("Stats reset."); }
+      const acc = GTPAccount.current();
+      if (!confirm(`Reset ALL your stats and achievements${acc ? " on every device" : ""}? This can't be undone.\n(Your favorites, settings and unlocked themes are kept.)`)) return;
+      try { if (acc) await GTPAccount.reset(); else T.reset(); } catch (err) { GTP.toast(err.message); return; }
+      render(); GTP.toast("Stats reset.");
     });
 
     let pending = 0;   // stats change every few seconds; redraw at most once per frame

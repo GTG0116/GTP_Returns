@@ -337,7 +337,10 @@
   window.addEventListener("storage", e => {
     if (e.key === FAV_KEY) syncFavUI();
     if (e.key === REC_KEY) document.dispatchEvent(new CustomEvent("gtp:recent"));
+    if (e.key === UNLOCK_KEY) { applyTheme(); syncXmasUI(); }
   });
+  // js/account.js calls this after logging in/out or syncing changes the saved favorites, unlocks and recents
+  function refreshSaved() { applyTheme(); syncXmasUI(); syncFavUI(); document.dispatchEvent(new CustomEvent("gtp:recent")); }
 
   // ---------- panels ----------
   function buildPanels() {
@@ -370,6 +373,9 @@
 
     <aside class="drawer right" id="settings">
       <div class="dhead"><h3>SETTINGS</h3><button class="x" data-close aria-label="Close">×</button></div>
+
+      <h4>Account</h4>
+      <div id="account-box"></div>
 
       <h4>Color scheme</h4>
       <select id="theme-sel" aria-label="Color scheme">${themeOpts()}</select>
@@ -689,5 +695,5 @@
 
   window.GTP = { openBlank, panic, toast, tileHTML, inBlank, applyCloak, esc, grad,
     favs, isFav, toggleFav, recent, addRecent, clearRecent, byIds, syncFavUI,
-    THEMES, unlocks, hasUnlock, xmasWindow, claimXmas, redeemCode };
+    THEMES, unlocks, hasUnlock, refreshSaved, xmasWindow, claimXmas, redeemCode };
 })();

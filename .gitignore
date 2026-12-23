@@ -1,0 +1,5 @@
+# local test database and tools
+.wrangler/
+node_modules/
+# database exports contain every account
+gtp-accounts*.sql

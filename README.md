@@ -20,6 +20,33 @@ Static games site — no build step. Every game is a single HTML file in `games/
 3. Build settings: **Framework preset: None**, **Build command: (leave empty)**, **Build output directory: `/`**.
 4. Save and Deploy. Every push to `main` redeploys automatically.
 
+## Turn on accounts (one-time setup)
+Players can sign up in ⚙ Settings → Account. Until this is done, that panel says accounts aren't set up and everything else works as usual.
+1. Cloudflare dashboard → **Storage & Databases** → **D1** → **Create database**. Name it `gtp-accounts`.
+2. Open the Pages project → **Settings** → **Bindings** → **Add** → **D1 database**. Variable name: `DB` (exactly that). Pick `gtp-accounts`.
+3. Redeploy (push something, or **Deployments** → **Retry deployment**). The tables are created automatically on first use.
+
+The API is `functions/api/[action].js`; the site side is `js/account.js`. Accounts need the Git deploy (or `wrangler pages deploy`):
+Cloudflare's dashboard drag-and-drop upload doesn't run the `functions/` folder.
+
+### Using the same accounts on a clone of the site
+Copy the repo and make a new Pages project from it, then pick one:
+- **Shared accounts** (same Cloudflare account): in the new project, bind `DB` to the same `gtp-accounts` database. Both sites then share logins and stats live.
+- **Separate copy** (also works for a different Cloudflare account): copy the database once, then bind `DB` to the new one. After that the two sites go their own ways.
+  ```
+  npx wrangler login
+  npx wrangler d1 export gtp-accounts --remote --output=gtp-accounts.sql
+  npx wrangler d1 create gtp-accounts-2
+  npx wrangler d1 execute gtp-accounts-2 --remote --file=gtp-accounts.sql
+  ```
+  Keep `gtp-accounts.sql` private and never commit it: it holds every account.
+
+Usernames, passwords and recovery codes keep working either way; players just log in once on the new address.
+Don't change the `gtp-accounts-v1` text or the `600000` in `js/account.js`, on any copy: every existing password would stop working.
+
+### Test accounts on your computer
+`npx wrangler pages dev . --d1 DB`, then open http://localhost:8788. It uses a throwaway database in `.wrangler/`.
+
 ## Editing
 - `js/config.js` — site title, welcome text, email, panic-button sites, tab-cloak presets, header image.
 - `js/games.js` — the game list and categories.
@@ -49,7 +76,11 @@ Static games site — no build step. Every game is a single HTML file in `games/
   windows along the bottom of the home header, gold glitter section edges with twinkling sparkles, a shimmering streamer under the
   top bar and a party hat on the logo). Redeeming it also unlocks the "Happy New Year!" achievement; "Fresh Start" is for visiting on Jan 1.
   Codes are visible to anyone who reads the site's source.
-- **Stats & achievements** (`stats.html`, logic in `js/stats.js`, saved in this browser): total play time, time on site, games played, different games tried, most played (by plays or time),
+- **Accounts** (⚙ Settings → Account): username + password, no email. Stats, achievements, favorites and unlocked themes sync across devices and add up
+  instead of overwriting each other. Syncs on page load, every 3 minutes, and when the tab is hidden or closed. Saves inside games, tab cloak, panic links and the
+  chosen color scheme stay in the browser. Logging out clears the account's stats from that browser. A forgotten password needs the recovery code shown at sign-up.
+  Stats are reported by the player's browser, so they can be faked; don't build a serious leaderboard on them.
+- **Stats & achievements** (`stats.html`, logic in `js/stats.js`, saved in this browser, plus the player's account if logged in): total play time, time on site, games played, different games tried, most played (by plays or time),
   streaks, longest sitting, play time per category, the achievements you're closest to, and every achievement with progress bars.
   Time ladders start at 10 minutes and double each tier (10m, 20m, 40m, 1h 20m…) for both play time and time on site. Others cover games played, trying games, favorites,
   tab cloaks, themes, panic, about:blank, fullscreen, visit streaks, night owl/early bird and the Christmas theme. A pop-up appears when one unlocks.

@@ -1,4 +1,4 @@
-// Stats + achievements. Everything is saved in this browser (localStorage "gtp-stats").
+// Stats + achievements. Everything is saved in this browser (localStorage "gtp-stats"); js/account.js syncs it for logged-in players.
 // Load after common.js. Time only counts while the tab is visible, and only once if the site is open in two tabs.
 (function () {
   const KEY = "gtp-stats", TICK = 5000, MIN = 60000, HOUR = 60 * MIN;
@@ -198,6 +198,14 @@
     session = 0; update(s => { s.days = [dayKey(new Date())]; });
   }
 
+  function replace(s, newPlayer) {   // js/account.js: swap in synced stats (newPlayer: someone logged in/out, so the sitting restarts)
+    if (newPlayer) { session = 0; try { sessionStorage.removeItem("gtp-session-ms"); } catch (e) {} }
+    const v = Object.assign(fresh(), s), k = dayKey(new Date());
+    if (!v.days.includes(k)) v.days.push(k);
+    check(v); save(v);
+    document.dispatchEvent(new CustomEvent("gtp:stats"));
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     update(s => {
       const now = new Date(), k = dayKey(now);
@@ -213,5 +221,5 @@
   });
   window.addEventListener("storage", e => { if (e.key === KEY) document.dispatchEvent(new CustomEvent("gtp:stats")); });
 
-  window.GTPStats = { load, event, startGame, reset, achievements: A, progress, fmtDur, streaks, uniqueGames, MIN, HOUR };
+  window.GTPStats = { load, event, startGame, reset, replace, achievements: A, progress, fmtDur, streaks, uniqueGames, MIN, HOUR };
 })();
