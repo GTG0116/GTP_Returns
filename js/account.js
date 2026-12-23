@@ -94,14 +94,14 @@
   const due = gap => { const a = account(); return !!a && Date.now() - (a.last || 0) > gap; };
 
   // ---------- switching between guest and account ----------
-  const guestHasStats = () => { const s = GTPStats.load(); return s.launches > 0 || s.playMs > 0 || Object.keys(s.unlocked).length > 3; };
+  const guestHasStats = () => { const s = GTPStats.load(); return s.launches > 0 || s.playMs > 0 || GTP.favs().length > 0 || Object.keys(s.unlocked).length > 3; };
   function enter(res, keepGuest) {
     const guest = { stats: get(STATS, null), favs: get(FAVS, []), unlocks: GTP.unlocks(), recent: get(REC, []) };
     if (account()) leaveLocal();   // shouldn't happen, but never mix two accounts
     if (!keepGuest) put(GUEST, guest);   // set aside, comes back on log out
-    const mine = keepGuest ? guest : { stats: null, favs: [], unlocks: {}, recent: [] };
+    const mine = keepGuest ? guest : { stats: null, favs: [], recent: [] };
     put(FAVS, [...new Set(mine.favs.concat(res.favs))]);
-    put(UNL, mapWith(mine.unlocks, res.others.unlocks, Math.min));
+    put(UNL, mapWith(guest.unlocks, res.others.unlocks, Math.min));   // claimed themes and redeemed codes always join the account
     put(REC, mine.recent);
     put(ACC, { name: res.name, id: res.id, epoch: res.epoch, others: res.others, favBase: res.favs, last: 0 });
     GTPStats.replace(combine(mine.stats || {}, res.others), !keepGuest);
@@ -220,7 +220,11 @@
   });
 
   // ---------- background syncing ----------
-  document.addEventListener("DOMContentLoaded", () => { render(true); if (due(LOAD_GAP)) quiet(locked(() => syncNow())); });
+  function rescueUnlocks() {   // logins from before unlocks always carried over left them in the set-aside guest data
+    const old = (get(GUEST, null) || {}).unlocks || {}, now = GTP.unlocks();
+    if (account() && Object.keys(old).some(k => !now[k])) { put(UNL, mapWith(now, old, Math.min)); GTP.refreshSaved(); }
+  }
+  document.addEventListener("DOMContentLoaded", () => { rescueUnlocks(); render(true); if (due(LOAD_GAP)) quiet(locked(() => syncNow())); });
   setInterval(() => { if (document.visibilityState === "visible" && due(SYNC_MS)) quiet(locked(() => syncNow())); }, 30000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && due(HIDE_GAP)) quiet(syncNow(true)); });   // no lock: the page may be closing
   window.addEventListener("storage", e => { if (e.key === ACC) render(); });
