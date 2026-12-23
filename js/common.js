@@ -366,6 +366,7 @@
       <div class="dhead"><h3>ALL GAMES <small>(${window.GAMES.length})</small></h3><button class="x" data-close aria-label="Close">×</button></div>
       <input class="msearch" id="msearch" type="search" placeholder="Search games… (favorites show first)" autocomplete="off">
       <a class="mrow home" href="index.html"><span style="background:var(--dark);color:var(--band-ink)">⌂</span><b>Home</b></a>
+      <a class="mrow home" href="leaderboard.html"><span style="background:var(--dark);color:var(--band-ink)">🥇</span><b>Leaderboard</b></a>
       <div id="mresults" style="display:none"></div>
       <div id="mlist"><div class="mcat" id="mfavcat" style="display:none"></div>${cats}</div>
       <p class="note" id="mnone" style="display:none">No games found.</p>
@@ -401,6 +402,7 @@
       <h4>Achievements</h4>
       <div class="note">Earn achievements by playing games, spending time here, and trying things out.</div>
       <div class="row"><a class="btn" href="stats.html">🏆 STATS &amp; ACHIEVEMENTS</a></div>
+      <div class="row"><a class="btn" href="leaderboard.html">🥇 LEADERBOARD</a></div>
 
       <h4>Tab cloak</h4>
       <label for="cloak-sel">Make this tab look like…</label>

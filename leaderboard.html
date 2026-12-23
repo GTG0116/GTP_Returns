@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leaderboard</title>
+  <link rel="icon" type="image/png" href="assets/chip-frames/0.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/config.js"></script>
+  <script src="js/games.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/stats.js"></script>
+  <script src="js/account.js"></script>
+</head>
+<body>
+  <header class="topbar solid" data-solid="always">
+    <button class="burger" aria-label="All games"><span></span><span></span><span></span></button>
+    <a class="brand" href="index.html"><img class="logo" src="assets/chip.gif" alt=""><b class="short-name">GTP</b></a>
+    <div class="spacer"></div>
+    <a class="tbtn" href="stats.html" aria-label="Stats and achievements">🏆<span class="lbl"> STATS</span></a>
+    <button class="tbtn" data-blank>ABOUT:BLANK</button>
+    <button class="tbtn gear" aria-label="Settings">⚙ SETTINGS</button>
+    <a class="tbtn home" href="index.html" aria-label="Home">⌂<span class="lbl"> HOME</span></a>
+  </header>
+
+  <main class="stats-wrap lb-wrap">
+    <div class="stats-head"><h1>LEADERBOARD</h1><p>The top 50 GTP players</p></div>
+    <section class="spanel">
+      <div class="seg" id="board-seg" role="group" aria-label="Rank players by">
+        <button data-b="time" class="on" aria-pressed="true">PLAY TIME</button><button data-b="plays" aria-pressed="false">GAMES PLAYED</button><button data-b="games" aria-pressed="false">DIFFERENT GAMES</button><button data-b="achievements" aria-pressed="false">ACHIEVEMENTS</button><button data-b="streak" aria-pressed="false">BEST STREAK</button>
+      </div>
+      <p class="sp-note" id="lb-note"></p>
+      <div id="lb" aria-live="polite"></div>
+    </section>
+    <p class="stats-foot">Everyone gets a random name, so usernames are never shown. Only players with an account are ranked.</p>
+  </main>
+
+  <footer>
+    Game files from the <a href="https://docs.google.com/document/d/1_FmH3BlSBQI7FGgAQL59-ZPe8eCxs35wel6JUyVaG8Q/" target="_blank" rel="noopener">Ultimate Game Stash</a>. All games belong to their original creators.
+  </footer>
+
+  <script>
+    document.querySelectorAll(".short-name").forEach(e => e.textContent = SITE.shortName);
+    document.title = "Leaderboard - " + SITE.shortName;
+    const $ = id => document.getElementById(id), esc = GTP.esc, n = v => v.toLocaleString();
+    const show = { time: v => GTPStats.fmtDur(v), plays: v => n(v) + (v === 1 ? " play" : " plays"), games: v => n(v) + (v === 1 ? " game" : " games"),
+      achievements: n, streak: v => n(v) + (v === 1 ? " day" : " days") };
+    let board = "time", ask = 0;
+
+    function row(r) {
+      const medal = { 1: "🥇", 2: "🥈", 3: "🥉" }[r.rank] || (r.rank ? n(r.rank) : "—");
+      return `<div class="lrow${r.you ? " you" : ""}"><em>${medal}</em><b>${esc(r.name)}${r.you ? `<i class="you-tag">YOU</i>` : ""}</b><span>${show[board](r.value)}</span></div>`;
+    }
+    async function load() {
+      const mine = ++ask;   // ignore answers for a tab that's no longer selected
+      $("lb").innerHTML = `<p class="empty">Loading…</p>`;
+      let d; try { d = await GTPAccount.leaderboard(board); } catch (e) { if (mine === ask) $("lb").innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+      if (mine !== ask) return;
+      const listed = d.rows.some(r => r.you);
+      $("lb-note").innerHTML = d.you ? `You're <b>${esc(d.you.name)}</b>${d.you.rank ? `, in place ${n(d.you.rank)}` : ", not ranked here yet"}.`
+        : GTPAccount.current() ? "Your row shows up after your stats sync." : `<a href="#" data-acc="open">Log in or sign up</a> to get a random name and join the leaderboard.`;
+      $("lb").innerHTML = (d.rows.map(row).join("") || `<p class="empty">Nobody is ranked here yet.</p>`) + (d.you && !listed ? `<div class="lb-gap">⋯</div>${row(d.you)}` : "");
+    }
+    $("board-seg").addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      board = b.dataset.b; $("board-seg").querySelectorAll("button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); load();
+    });
+    document.addEventListener("DOMContentLoaded", load);
+    document.addEventListener("gtp:account", load);   // logged in or out
+  </script>
+</body>
+</html>

@@ -86,7 +86,10 @@ Don't change the `gtp-accounts-v1` text or the `600000` in `js/account.js`, on a
 - **Accounts** (⚙ Settings → Account): username + password, no email. Stats, achievements, favorites and unlocked themes sync across devices and add up
   instead of overwriting each other. Syncs on page load, every 3 minutes, and when the tab is hidden or closed. Saves inside games, tab cloak, panic links and the
   chosen color scheme stay in the browser. Logging out clears the account's stats from that browser. A forgotten password needs the recovery code shown at sign-up.
-  Stats are reported by the player's browser, so they can be faked; don't build a serious leaderboard on them.
+- **Leaderboard** (`leaderboard.html`): top 50 players with accounts by play time, games played, different games, achievements or best streak, plus your own
+  place. Each player gets a permanent random name like "Speedy Turquoise Otter"; usernames are never shown or sent to other players. Your row says YOU, and
+  ⚙ Settings → Account shows your name. The word lists are in `worker/names.js`; keep new words harmless in any combination.
+  Stats are reported by the player's browser, so they can be faked. Impossible totals are left off the board, but don't give out prizes based on it.
 - **Stats & achievements** (`stats.html`, logic in `js/stats.js`, saved in this browser, plus the player's account if logged in): total play time, time on site, games played, different games tried, most played (by plays or time),
   streaks, longest sitting, play time per category, the achievements you're closest to, and every achievement with progress bars.
   Time ladders start at 10 minutes and double each tier (10m, 20m, 40m, 1h 20m…) for both play time and time on site. Others cover games played, trying games, favorites,

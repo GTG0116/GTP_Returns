@@ -487,3 +487,19 @@ canvas.snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 40;
 .acc-code { border: 2px solid var(--accent); border-radius: 6px; padding: 12px; font-size: 13.5px; line-height: 1.45; }
 .acc-code p { margin: 6px 0 10px; }
 .acc-code code { display: block; text-align: center; font-size: 16px; font-weight: 700; letter-spacing: .5px; user-select: all; }
+
+/* ======================================================================
+   LEADERBOARD  (leaderboard.html)
+   ====================================================================== */
+.lb-link { width: auto; font-size: 20px; padding: 6px 16px; margin-left: auto; text-decoration: none; }
+.lb-wrap { max-width: 860px; }
+.lb-wrap .seg { flex-wrap: wrap; }
+.lrow { display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 6px; }
+.lrow + .lrow { border-top: 1px solid var(--line); }
+.lrow em { width: 44px; text-align: center; font-style: normal; font-family: var(--head); font-size: 24px; color: var(--muted); flex: none; }
+.lrow > b { flex: 1; min-width: 0; font-weight: 500; font-size: 16px; overflow-wrap: anywhere; }
+.lrow > span { font-family: var(--head); font-size: 22px; flex: none; }
+.lrow.you { background: var(--hover); box-shadow: inset 4px 0 0 var(--accent); color: var(--btn-ink); }
+.lrow.you em { color: inherit; }
+.you-tag { font-style: normal; font-size: 11px; letter-spacing: 1px; background: var(--accent); color: var(--panel); padding: 2px 8px; border-radius: 3px; margin-left: 8px; white-space: nowrap; }
+.lb-gap { text-align: center; color: var(--muted); padding: 4px; }

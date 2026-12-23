@@ -73,7 +73,7 @@
     put(FAVS, added.concat(res.favs.filter(x => !added.includes(x) && !gone.includes(x))));
     put(UNL, mapWith(GTP.unlocks(), res.others.unlocks, Math.min));
     const stats = combine(wiped ? {} : subtract(GTPStats.load(), a.others), res.others);
-    put(ACC, Object.assign(a, { epoch: res.epoch, others: res.others, favBase: res.favs, last: Date.now() }));
+    put(ACC, Object.assign(a, { epoch: res.epoch, others: res.others, favBase: res.favs, alias: res.alias || a.alias, last: Date.now() }));
     GTPStats.replace(stats, wiped);
     GTP.refreshSaved();
     render();
@@ -106,8 +106,9 @@
     put(ACC, { name: res.name, id: res.id, epoch: res.epoch, others: res.others, favBase: res.favs, last: 0 });
     GTPStats.replace(combine(mine.stats || {}, res.others), !keepGuest);
     GTP.refreshSaved();
-    quiet(locked(() => syncNow()));
+    quiet(locked(() => syncNow())).then(changed);
   }
+  const changed = () => document.dispatchEvent(new CustomEvent("gtp:account"));
   function leaveLocal() {   // so the next person on this computer doesn't see or inherit anything
     const g = get(GUEST, null) || {};
     put(ACC, null); put(GUEST, null);
@@ -115,6 +116,7 @@
     GTPStats.replace(g.stats || {}, true);
     GTP.refreshSaved();
     render();
+    changed();
   }
 
   // ---------- settings panel ----------
@@ -131,6 +133,7 @@
         <code>${esc(code)}</code><button class="btn" type="button" data-acc="copy">COPY CODE</button>
         <button class="btn" type="button" data-acc="saved">I SAVED IT</button></div>`;
     if (a) return `<div class="note">Logged in as <b>${esc(a.name)}</b>. Stats, achievements, favorites and unlocked themes are saved to your account. Saves inside games stay in this browser.</div>
+      ${a.alias ? `<div class="note">Your random <a href="leaderboard.html">leaderboard</a> name is <b>${esc(a.alias)}</b>. Your username is never shown there.</div>` : ""}
       <div class="acc-two"><button class="btn" type="button" data-acc="sync">SYNC NOW</button><button class="btn" type="button" data-acc="logout">LOG OUT</button></div>${mode === "manage" ? "" : err}
       <details${mode === "manage" ? " open" : ""}><summary>Manage account</summary><form data-form="manage">
         <input type="text" autocomplete="username" value="${esc(a.name)}" hidden readonly>
@@ -159,7 +162,7 @@
       e.innerHTML = a ? `Saved to your account, <b>${GTP.esc(a.name)}</b>.` : `Saved in this browser only. <a href="#" data-acc="open">Log in or sign up</a> to keep them on every device.`;
     });
     const box = document.getElementById("account-box"); if (!box) return;
-    const state = [a ? a.name : "", mode, code].join("|");
+    const state = [a ? a.name : "", a && a.alias || "", mode, code].join("|");
     if (!force && state === drawn) return;   // a background sync must not wipe what someone is typing
     drawn = state; box.innerHTML = html();
   }
@@ -223,6 +226,7 @@
   window.addEventListener("storage", e => { if (e.key === ACC) render(); });
 
   window.GTPAccount = { current: () => { const a = account(); return a ? a.name : null; },
+    leaderboard: async board => { if (due(HIDE_GAP)) await quiet(locked(() => syncNow())); return api("leaderboard", { board }); },   // sync first so your own row is fresh
     // used by "Reset my stats": wipes them on the account too. Throws if the server can't be reached.
     reset: () => locked(async () => { const favs = get(FAVS, []); apply(await api("reset"), favs); }) };
 })();

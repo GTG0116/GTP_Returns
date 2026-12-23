@@ -7,6 +7,8 @@
 //
 // Nothing here is tied to one site (no secret key, no domain name), so the database can be shared with or copied to a clone.
 
+import { randomName } from "./names.js";
+
 const COOKIE = "gtp_session";
 const DAY = 864e5, SESSION_MS = 180 * DAY, MAX_DEVICES = 20, MAX_BODY = 200000;
 
@@ -21,6 +23,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS buckets (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, data TEXT)`,
   `CREATE INDEX IF NOT EXISTS buckets_user ON buckets (user_id)`,
   `CREATE TABLE IF NOT EXISTS favs (user_id TEXT NOT NULL, game_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))`,
+  `CREATE TABLE IF NOT EXISTS scores (user_id TEXT PRIMARY KEY, alias TEXT NOT NULL UNIQUE, time INTEGER NOT NULL DEFAULT 0,
+     plays INTEGER NOT NULL DEFAULT 0, games INTEGER NOT NULL DEFAULT 0, achievements INTEGER NOT NULL DEFAULT 0, streak INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)`
 ];
 
@@ -155,11 +159,47 @@ async function startSession(db, request, userId, extra) {
   return reply(Object.assign(await snapshot(db, userId, bucket), extra), 200, cookieFor(request, token, SESSION_MS));
 }
 
+// ---------- leaderboard ----------
+// One row of totals per player, refreshed on every sync. Players are only ever shown by a random name (worker/names.js), never by username.
+const BOARDS = ["time", "plays", "games", "achievements", "streak"], TOP = 50, CACHE_MS = 30000;
+const STATS_BEGAN = Date.UTC(2026, 11, 18);   // GTP had no stats before this day
+const boardCache = new Map();                 // board -> { t, rows }; saves re-reading the table for every visitor
+
+function bestStreak(days) {
+  const max = new Date(Date.now() + DAY).toISOString().slice(0, 10), min = new Date(STATS_BEGAN).toISOString().slice(0, 10);
+  let best = 0, run = 0, prev = 0;
+  for (const d of days.filter(d => /^\d{4}-\d\d-\d\d$/.test(d) && d >= min && d <= max).sort()) {
+    const t = Date.parse(d); if (!t) continue;
+    run = t - prev === DAY ? run + 1 : 1; prev = t; best = Math.max(best, run);
+  }
+  return best;
+}
+function scoresOf(total) {   // in BOARDS order
+  const s = [Math.floor(total.playMs), Math.floor(total.launches), Object.keys(total.plays).length, Object.keys(total.unlocked).length, bestStreak(total.days)];
+  // Browsers report their own stats, so leave out totals that can't be real (small cheats still get through).
+  const possible = Date.now() - STATS_BEGAN + DAY;
+  const fake = total.playMs > possible || total.siteMs > possible || total.playMs > total.siteMs * 1.1 + 6e5
+    || total.launches > 200 + total.siteMs / 1000 || s[2] > total.launches || s[3] > 150;
+  return fake ? s.map(() => 0) : s;
+}
+async function saveScores(db, userId, total) {   // returns the player's random name, picking one the first time
+  const s = scoresOf(total);
+  const row = await db.prepare("UPDATE scores SET time = ?, plays = ?, games = ?, achievements = ?, streak = ? WHERE user_id = ? RETURNING alias").bind(...s, userId).first();
+  if (row) return row.alias;
+  for (let i = 0; i < 10; i++) {   // OR IGNORE: skips a name that's taken, then tries another
+    await db.prepare("INSERT OR IGNORE INTO scores (user_id, alias, time, plays, games, achievements, streak) SELECT id, ?, ?, ?, ?, ?, ? FROM users WHERE id = ?")
+      .bind(randomName(), ...s, userId).run();
+    const made = await db.prepare("SELECT alias FROM scores WHERE user_id = ?").bind(userId).first();
+    if (made) { boardCache.clear(); return made.alias; }   // show new players right away
+  }
+  return null;   // practically impossible; the next sync tries again
+}
+
 // ---------- actions ----------
 const actions = {
   async signup(db, request, body) {
     const name = readName(body.username), key = readKey(body.key), nameKey = name.toLowerCase();
-    await limit(db, "s:" + await ipOf(request), 60, 60 * 6e4);
+    await limit(db, "s:" + await ipOf(request), 200, 60 * 6e4);
     const id = rand(12), salt = rand(16), code = newRecoveryCode();
     const made = await db.prepare(
       `INSERT INTO users (id, name, name_key, salt, pass_hash, recovery_hash, created) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (name_key) DO NOTHING RETURNING id`)
@@ -211,7 +251,30 @@ const actions = {
       cookie = cookieFor(request, s.token, SESSION_MS);
     }
     if (work.length) await db.batch(work);
-    return reply(await snapshot(db, s.user_id, s.bucket_id), 200, cookie);
+    const snap = await snapshot(db, s.user_id, s.bucket_id);
+    snap.alias = await saveScores(db, s.user_id, merge([snap.others, body.epoch === snap.epoch ? body.data : null]));
+    return reply(snap, 200, cookie);
+  },
+
+  async leaderboard(db, request, body) {   // anyone can look; logged-in players also get their own place
+    const board = BOARDS.includes(body.board) ? body.board : BOARDS[0];   // from the fixed list above, so safe inside the SQL
+    let mine = null; try { mine = (await currentSession(db, request)).user_id; } catch (e) { if (!(e instanceof Fail)) throw e; }
+    let c = boardCache.get(board);
+    if (!c || Date.now() - c.t > CACHE_MS) {
+      const r = await db.prepare(`SELECT user_id, alias, ${board} AS value FROM scores WHERE ${board} > 0 ORDER BY ${board} DESC, alias LIMIT ${TOP}`).all();
+      c = { t: Date.now(), rows: r.results };
+      c.rows.forEach((x, i) => { x.rank = i && c.rows[i - 1].value === x.value ? c.rows[i - 1].rank : i + 1; });   // ties share a place
+      boardCache.set(board, c);
+    }
+    const show = x => ({ rank: x.rank, name: x.alias, value: x.value, you: x.user_id === mine });
+    const rows = c.rows.map(show);
+    let you = rows.find(x => x.you) || null;
+    if (mine && !you) {
+      const m = await db.prepare(`SELECT user_id, alias, ${board} AS value, 1 + (SELECT COUNT(*) FROM scores o WHERE o.${board} > s.${board}) AS rank
+        FROM scores s WHERE user_id = ?`).bind(mine).first();
+      if (m) you = m.value > 0 ? show(m) : { rank: null, name: m.alias, value: 0, you: true };
+    }
+    return reply({ board, rows, you });
   },
 
   async logout(db, request) {
@@ -228,8 +291,10 @@ const actions = {
     const keep = merge([parse(s.base)].concat(b.results.map(r => parse(r.data)))).unlocks;
     await db.batch([
       db.prepare("UPDATE users SET base = ?, epoch = epoch + 1, ver = ver + 1 WHERE id = ?").bind(JSON.stringify({ unlocks: keep }), s.user_id),
-      db.prepare("UPDATE buckets SET data = NULL WHERE user_id = ?").bind(s.user_id)
+      db.prepare("UPDATE buckets SET data = NULL WHERE user_id = ?").bind(s.user_id),
+      db.prepare("UPDATE scores SET time = 0, plays = 0, games = 0, achievements = 0, streak = 0 WHERE user_id = ?").bind(s.user_id)
     ]);
+    boardCache.clear();
     return reply(await snapshot(db, s.user_id, s.bucket_id));
   },
 
@@ -245,8 +310,9 @@ const actions = {
   async delete(db, request, body) {
     const s = await currentSession(db, request), pair = await guardLogin(db, request, s.name_key);
     if (!same(await passHash(s.salt, readKey(body.key)), s.pass_hash)) throw new Fail(403, "Wrong password.");
-    await db.batch(["favs", "buckets", "sessions"].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.user_id))
+    await db.batch(["favs", "buckets", "sessions", "scores"].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.user_id))
       .concat([db.prepare("DELETE FROM users WHERE id = ?").bind(s.user_id), db.prepare("DELETE FROM attempts WHERE k = ?").bind(pair)]));
+    boardCache.clear();
     return reply({ ok: true }, 200, cookieFor(request, "", 0));
   }
 };
