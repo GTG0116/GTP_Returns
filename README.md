@@ -83,6 +83,7 @@ Don't change the `gtp-accounts-v1` text or the `600000` in `js/account.js`, on a
   windows along the bottom of the home header, gold glitter section edges with twinkling sparkles, a shimmering streamer under the
   top bar and a party hat on the logo). Redeeming it also unlocks the "Happy New Year!" achievement; "Fresh Start" is for visiting on Jan 1.
   Codes are visible to anyone who reads the site's source.
+- **Theme animations** (⚙ Settings → Color scheme): on by default, even when the device has system animations turned off. Off shows a still picture instead.
 - **Accounts** (⚙ Settings → Account): username + password, no email. Stats, achievements, favorites, claimed themes and redeemed codes sync across devices and add up
   instead of overwriting each other. Syncs on page load, every 3 minutes, and when the tab is hidden or closed. Saves inside games, tab cloak, panic links and the
   chosen color scheme stay in the browser. Logging out clears the account's stats from that browser. A forgotten password needs the recovery code shown at sign-up.

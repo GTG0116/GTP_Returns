@@ -254,7 +254,7 @@ canvas.snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 40;
   background: var(--xcap) top / 100% 100% no-repeat; pointer-events: none; filter: drop-shadow(0 2px 1px rgba(0,0,0,.15)); }
 .theme-christmas footer { border-top: 8px solid transparent; border-image: repeating-linear-gradient(-45deg, #fff 0 10px, #8f1018 10px 20px) 8; }
 
-@media (prefers-reduced-motion: reduce) { .theme-christmas .topbar.solid::after { animation: none; } }
+.no-theme-anim.theme-christmas .topbar.solid::after { animation: none; }
 
 /* settings: "claim it" banner while the Christmas theme is claimable */
 .xmas-banner { margin-top: 10px; padding: 10px 12px; border-radius: 6px; font-size: 13px; line-height: 1.45;
@@ -294,7 +294,8 @@ canvas.snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 40;
 @keyframes xm-fade { from { opacity: 0; } }
 @keyframes xm-pop { from { transform: scale(.85); opacity: 0; } }
 @keyframes xm-snow { to { background-position: 0 46px, 13px 45px; } }
-@media (prefers-reduced-motion: reduce) { .xmas-modal, .xmas-card, .xm-flakes { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .xmas-modal, .xmas-card { animation: none; } }
+.no-theme-anim .xm-flakes { animation: none; }
 
 /* ======================================================================
    REDEEM CODES (settings) + LEGACY THEME  (html.theme-legacy, code LEGACY27)
@@ -374,9 +375,7 @@ canvas.snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 40;
 .theme-newyears .redeem-msg.ok { color: #7dff9b; }
 .theme-newyears .redeem-msg.bad { color: #ff8a8a; }
 
-@media (prefers-reduced-motion: reduce) {
-  .theme-newyears .topbar.solid::after, .theme-newyears .band h2::before, .theme-newyears .band h2::after { animation: none; }
-}
+.no-theme-anim.theme-newyears .topbar.solid::after, .no-theme-anim.theme-newyears .band h2::before, .no-theme-anim.theme-newyears .band h2::after { animation: none; }
 
 /* ======================================================================
    STATS & ACHIEVEMENTS  (stats.html, js/stats.js)

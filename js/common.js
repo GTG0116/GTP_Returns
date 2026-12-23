@@ -5,7 +5,8 @@
   const defaults = {
     cloak: 0, customTitle: "", customIcon: "",
     panicSel: "d0", panicOverrides: {}, customPanics: [],
-    theme: "default", customTheme: { bg: "#4a86e8", band: "#1c4587", ink: "#1d1d1d", btn: "#ffffff" }
+    theme: "default", customTheme: { bg: "#4a86e8", band: "#1c4587", ink: "#1d1d1d", btn: "#ffffff" },
+    themeAnim: true   // moving snow / fireworks / twinkles; off = still picture
   };
 
   function load() {
@@ -72,6 +73,9 @@
     document.documentElement.classList.toggle("theme-christmas", xmas);   // trees, lights, snow caps (css/style.css)
     document.documentElement.classList.toggle("theme-legacy", t.decor === "legacy");   // old hero color + old fullscreen button
     document.documentElement.classList.toggle("theme-newyears", t.decor === "newyears");   // skyline, gold streamer, party hat
+    // Uses our own setting, not prefers-reduced-motion: low-end PCs often have system animations turned off
+    // just for speed, which used to freeze the snow and fireworks on their first frame.
+    document.documentElement.classList.toggle("no-theme-anim", !settings.themeAnim);
     setSnow(xmas);
     setFireworks(t.decor === "newyears");
   }
@@ -84,7 +88,7 @@
     if (fw) return;
     const cv = document.createElement("canvas"); cv.className = "snow fireworks"; cv.setAttribute("aria-hidden", "true");
     document.body.appendChild(cv);
-    const ctx = cv.getContext("2d"), reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ctx = cv.getContext("2d"), frozen = !settings.themeAnim;
     const COLORS = ["#ffd24a", "#ff4d8d", "#4de1ff", "#b388ff", "#7dff9b", "#ff8a3d", "#ffffff"];
     let W = 0, H = 0, rockets = [], sparks = [], raf = 0, lt = 0, next = 0;
     const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
@@ -126,7 +130,7 @@
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
       raf = requestAnimationFrame(step);
     }
-    function still() {   // reduced motion: a few frozen bursts instead of an animation
+    function still() {   // animations off: a few frozen bursts instead of an animation
       ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = "lighter";
       for (let b = 0; b < 4; b++) {
         const x = W * (.15 + b * .23), y = H * rnd(.15, .35), c = COLORS[b], n = 40;
@@ -135,9 +139,9 @@
       }
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
     }
-    const onResize = () => { size(); if (reduce) still(); };
+    const onResize = () => { size(); if (frozen) still(); };
     addEventListener("resize", onResize); size();
-    if (reduce) still(); else raf = requestAnimationFrame(step);
+    if (frozen) still(); else raf = requestAnimationFrame(step);
     fw = { stop() { cancelAnimationFrame(raf); removeEventListener("resize", onResize); cv.remove(); } };
   }
 
@@ -149,7 +153,7 @@
     if (snow) return;
     const cv = document.createElement("canvas"); cv.className = "snow"; cv.setAttribute("aria-hidden", "true");
     document.body.appendChild(cv);
-    const ctx = cv.getContext("2d"), reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ctx = cv.getContext("2d"), frozen = !settings.themeAnim;
     let W = 0, H = 0, flakes = [], raf = 0, lt = 0;
     const mk = anyY => ({ x: Math.random() * W, y: anyY ? Math.random() * H : -6, r: .8 + Math.random() * 2.6,
       vy: .35 + Math.random() * .9, ph: Math.random() * 6.28, sw: .3 + Math.random() * .8, o: .45 + Math.random() * .5 });
@@ -174,7 +178,7 @@
       draw(); raf = requestAnimationFrame(step);
     }
     addEventListener("resize", size); size();
-    if (!reduce) raf = requestAnimationFrame(step);   // reduced motion: snow stays still
+    if (!frozen) raf = requestAnimationFrame(step);   // animations off: snow stays still
     snow = { stop() { cancelAnimationFrame(raf); removeEventListener("resize", size); cv.remove(); } };
   }
   applyTheme(); // runs in <head>, before the page paints, so there's no flash of the default colors
@@ -399,6 +403,8 @@
         <label>Buttons <input type="color" data-c="btn"></label>
       </div>
 
+      <label class="acc-check"><input type="checkbox" id="theme-anim"><span>Theme animations<small>Moving snow, fireworks and twinkling lights. Turn off if the site feels slow or you prefer less motion.</small></span></label>
+
       <h4>Achievements</h4>
       <div class="note">Earn achievements by playing games, spending time here, and trying things out.</div>
       <div class="row"><a class="btn" href="stats.html">🏆 STATS &amp; ACHIEVEMENTS</a></div>
@@ -505,6 +511,12 @@
     tc.querySelectorAll("input").forEach(inp => inp.addEventListener("input", updTheme));
     tc.style.display = settings.theme === "custom" ? "grid" : "none";
     if (ts.value !== settings.theme) ts.value = "default";   // e.g. a limited theme that isn't claimed in this browser
+    const ta = $("theme-anim");
+    ta.checked = settings.themeAnim;
+    ta.addEventListener("change", () => {
+      settings.themeAnim = ta.checked; save(settings);
+      setSnow(false); setFireworks(false); applyTheme();   // rebuild the canvas in the new mode
+    });
     syncXmasUI();
     $("xmas-claim-btn").addEventListener("click", claimXmas);
 
