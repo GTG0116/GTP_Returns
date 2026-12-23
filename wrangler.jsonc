@@ -1,0 +1,10 @@
+// Cloudflare Worker setup: serves the site's files and runs the accounts API (worker/api.js) for /api/*.
+{
+  "name": "gtp-returns",   // deploys from GitHub use the name of the connected Worker instead, so a clone doesn't need to change this
+  "main": "worker/api.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": ".", "run_worker_first": ["/api/*"] },   // files that shouldn't be public are listed in .assetsignore
+  // The accounts database. On deploy Cloudflare connects the database with this name, or creates it if there isn't one.
+  // Sites on the same Cloudflare account with the same database_name share logins and stats.
+  "d1_databases": [{ "binding": "DB", "database_name": "gtp-accounts" }]
+}

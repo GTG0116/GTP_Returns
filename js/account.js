@@ -1,5 +1,5 @@
 // Accounts: sign up / log in, and keeping stats, achievements, favorites and unlocked themes in step across devices.
-// Load after common.js and stats.js. The server side is functions/api/[action].js. Without an account nothing changes.
+// Load after common.js and stats.js. The server side is worker/api.js. Without an account nothing changes.
 //
 // "gtp-account" holds the login's public info plus `others` = everything on the account that this login did NOT add.
 // "gtp-stats" is always the full total, so what this login added = gtp-stats minus others. Only that part is uploaded.
@@ -10,7 +10,7 @@
   const put = (k, v) => { try { if (v === null || v === undefined) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const account = () => { const a = get(ACC, null); return a && a.id && a.name ? a : null; };
 
-  // ---------- stats math (field lists match functions/api/[action].js) ----------
+  // ---------- stats math (field lists match worker/api.js) ----------
   const SUM = ["siteMs", "playMs", "launches", "randoms", "blanks", "panics", "fullscreens", "statsViews"], SUM_MAPS = ["plays", "gameMs"];
   const MAX = ["longestSession", "night", "early", "xmasDay", "nyDay"], SETS = ["days", "cloaks", "themes"];
   function subtract(total, others) {   // counters only; everything else can safely be sent twice

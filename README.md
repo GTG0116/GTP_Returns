@@ -1,6 +1,6 @@
 # GTP: The Return
 
-Static games site — no build step. Every game is a single HTML file in `games/` that loads its assets from jsDelivr.
+Games site — no build step. Every game is a single HTML file in `games/` that loads its assets from jsDelivr.
 
 ## Put it on GitHub
 1. Create a new repository on github.com (public or private both work with Cloudflare).
@@ -15,37 +15,44 @@ Static games site — no build step. Every game is a single HTML file in `games/
    ```
 
 ## Deploy on Cloudflare (from GitHub)
-1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
-2. Pick the repo.
-3. Build settings: **Framework preset: None**, **Build command: (leave empty)**, **Build output directory: `/`**.
-4. Save and Deploy. Every push to `main` redeploys automatically.
+The site is a Cloudflare **Worker**: it serves the files in this folder and runs the accounts API. `wrangler.jsonc` holds all of its setup.
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → import the GitHub repo as a **Worker** (not Pages).
+2. Leave the build command empty and the deploy command as `npx wrangler deploy`.
+3. Do the accounts step below. Every push to `main` redeploys automatically.
+
+Files listed in `.assetsignore` (this README, the backup folder, the API's source) aren't served to visitors. Add to it anything else that should stay private.
 
 ## Turn on accounts (one-time setup)
-Players can sign up in ⚙ Settings → Account. Until this is done, that panel says accounts aren't set up and everything else works as usual.
-1. Cloudflare dashboard → **Storage & Databases** → **D1** → **Create database**. Name it `gtp-accounts`.
-2. Open the Pages project → **Settings** → **Bindings** → **Add** → **D1 database**. Variable name: `DB` (exactly that). Pick `gtp-accounts`.
-3. Redeploy (push something, or **Deployments** → **Retry deployment**). The tables are created automatically on first use.
+Players sign up in ⚙ Settings → Account. You don't add a binding in the dashboard: `wrangler.jsonc` connects a database named `gtp-accounts`,
+and Cloudflare creates it on the first deploy if it doesn't exist. The deploy just needs permission to do that:
+1. In the Worker, open **Settings** → **Build** and note the name of the **API token** it uses.
+2. Click your profile icon → **My Profile** → **API Tokens** → edit that token → add **Account / D1 / Edit** → save.
+3. Push, or retry the last deployment. The tables are created on first use.
 
-The API is `functions/api/[action].js`; the site side is `js/account.js`. Accounts need the Git deploy (or `wrangler pages deploy`):
-Cloudflare's dashboard drag-and-drop upload doesn't run the `functions/` folder.
+If a deploy fails, the previous version of the site stays up. If you'd rather not change the token, create the `gtp-accounts` database yourself
+(**Storage & Databases** → **D1**) and add its ID to `wrangler.jsonc`: `"database_name": "gtp-accounts", "database_id": "…"`.
+
+The API is `worker/api.js`; the site side is `js/account.js`.
 
 ### Using the same accounts on a clone of the site
-Copy the repo and make a new Pages project from it, then pick one:
-- **Shared accounts** (same Cloudflare account): in the new project, bind `DB` to the same `gtp-accounts` database. Both sites then share logins and stats live.
-- **Separate copy** (also works for a different Cloudflare account): copy the database once, then bind `DB` to the new one. After that the two sites go their own ways.
+Copy the repo and import it as a new Worker, then:
+- **Shared accounts** (same Cloudflare account): change nothing. Both sites use the `gtp-accounts` database, so logins and stats are shared live.
+- **Separate copy**: give the clone its own `database_name` in `wrangler.jsonc` (e.g. `gtp-accounts-2`), and copy the players over before its first deploy:
   ```
   npx wrangler login
   npx wrangler d1 export gtp-accounts --remote --output=gtp-accounts.sql
   npx wrangler d1 create gtp-accounts-2
   npx wrangler d1 execute gtp-accounts-2 --remote --file=gtp-accounts.sql
   ```
+  For a different Cloudflare account, run `npx wrangler logout` and `login` to the other account after the export. If `wrangler.jsonc` has a `database_id`, replace it too.
   Keep `gtp-accounts.sql` private and never commit it: it holds every account.
+- **Start fresh**: just change the `database_name`.
 
 Usernames, passwords and recovery codes keep working either way; players just log in once on the new address.
 Don't change the `gtp-accounts-v1` text or the `600000` in `js/account.js`, on any copy: every existing password would stop working.
 
 ### Test accounts on your computer
-`npx wrangler pages dev . --d1 DB`, then open http://localhost:8788. It uses a throwaway database in `.wrangler/`.
+`npx wrangler dev`, then open http://localhost:8787. It uses a throwaway database in `.wrangler/`.
 
 ## Editing
 - `js/config.js` — site title, welcome text, email, panic-button sites, tab-cloak presets, header image.

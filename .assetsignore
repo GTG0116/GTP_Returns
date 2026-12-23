@@ -1,0 +1,12 @@
+# not part of the public website
+.git
+.gitignore
+.assetsignore
+.claude
+.wrangler
+node_modules
+worker
+wrangler.jsonc
+README.md
+_backup_2026-12-18
+*.sql

@@ -1,5 +1,5 @@
-// GTP accounts API (Cloudflare Pages Functions + D1). Handles POST /api/<action>.
-// Needs one thing in the Pages project: a D1 database bound with the name "DB". Tables are created on first use.
+// GTP accounts API (Cloudflare Worker + D1). Handles POST /api/<action>; the rest of the site is plain files.
+// The database is connected by wrangler.jsonc as "DB". Tables are created on first use.
 //
 // How stats merge: every login gets its own "bucket" holding only what THAT login added. A player's totals are
 // users.base + all their buckets, so two devices never overwrite each other and re-sending a sync is harmless.
@@ -251,9 +251,11 @@ const actions = {
   }
 };
 
-export async function onRequest({ request, env, params }) {
+async function handle(request, env) {
+  const path = new URL(request.url).pathname;
+  if (!path.startsWith("/api/")) return new Response("Not found", { status: 404 });   // no file matched this address
   try {
-    const run = Object.prototype.hasOwnProperty.call(actions, params.action) ? actions[params.action] : null;
+    const action = path.slice(5), run = Object.prototype.hasOwnProperty.call(actions, action) ? actions[action] : null;
     if (!run) throw new Fail(404, "Not found.");
     if (request.method !== "POST") throw new Fail(405, "Use POST.");
     // other websites can't act as a logged-in player
@@ -274,3 +276,5 @@ export async function onRequest({ request, env, params }) {
     return reply({ error: "The account server had a problem. Try again in a minute." }, 500);
   }
 }
+
+export default { fetch: handle };
