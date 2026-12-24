@@ -4,7 +4,7 @@ window.SITE = {
   title: "GAMES TO PLAY: THE RETURN",     // big headline on the home page
   welcome: "WELCOME TO THE OFFICIAL SITE OF GTP (GAMES TO PLAY), WITH LOADS OF GAMES TO HELP CURE BOREDOM AT SCHOOL/WORK.",
   heroImage: "",                          // optional: e.g. "assets/hero.jpg" to use your own header picture
-  message: "MERRY CHRISTMAS EVERYBODY! Christmas break is right around the corner, just hold on until Wednesday. As my early Christmas present to all, a new GTP has been released! Now that I'm off google sites, I can do more features. Hope everybody has a good break! (not taking game suggestions right now as I want to redo that google form, so it'll be back soon).",
+  message: "Merry Christmas everyone! I added accounts and leaderboards for stats, so now stats and themes save on your account. Make sure to sign up",
 
   // The home page shows just these (one row of 6). Use game ids from js/games.js.
   featured: ["retrobowl", "slope", "snowrider", "subwaysurferslondon", "minecraftparkour", "escaperoad"],
