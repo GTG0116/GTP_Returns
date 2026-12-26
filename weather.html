@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weather Channel</title>
+  <link rel="icon" type="image/png" href="assets/chip-frames/0.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/config.js"></script>
+  <script src="js/games.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/stats.js"></script>
+  <script src="js/account.js"></script>
+</head>
+<body>
+  <header class="topbar solid" data-solid="always">
+    <button class="burger" aria-label="All games"><span></span><span></span><span></span></button>
+    <a class="brand" href="index.html"><img class="logo" src="assets/chip.gif" alt=""><b class="short-name">GTP</b></a>
+    <div class="spacer"></div>
+    <a class="tbtn" href="stats.html" aria-label="Stats and achievements">🏆<span class="lbl"> STATS</span></a>
+    <button class="tbtn" data-blank>ABOUT:BLANK</button>
+    <button class="tbtn gear" aria-label="Settings">⚙ SETTINGS</button>
+    <a class="tbtn home" href="index.html" aria-label="Home">⌂<span class="lbl"> HOME</span></a>
+  </header>
+
+  <main class="stats-wrap wx-wrap">
+    <div class="stats-head"><h1>WEATHER CHANNEL</h1><p id="wx-place"></p></div>
+
+    <section class="spanel" id="wx-locked" style="display:none">
+      <h2>🔒 LOCKED</h2>
+      <p class="sp-note">This page is unlocked with a code. If you have it, enter it in Settings under "Redeem a code".</p>
+      <button class="btn wx-auto" id="wx-open-settings">OPEN SETTINGS</button>
+    </section>
+
+    <div id="wx-app" style="display:none">
+      <section class="spanel">
+        <form class="wx-search" id="wx-form" autocomplete="off">
+          <div class="wx-in">
+            <input type="text" id="wx-q" placeholder="City or ZIP code (e.g. Buffalo, NY)" aria-label="Location" maxlength="80" spellcheck="false">
+            <div class="wx-sug" id="wx-sug" style="display:none"></div>
+          </div>
+          <button class="btn" type="submit">SEARCH</button>
+          <button class="btn" type="button" id="wx-gps">📍 USE MY LOCATION</button>
+        </form>
+        <p class="sp-note" id="wx-msg" role="status" aria-live="polite"></p>
+      </section>
+
+      <div id="wx-main" style="display:none">
+        <div class="seg wx-tabs" id="wx-tabs" role="group" aria-label="View">
+          <button data-v="star">📺 WEATHERSTAR 4000</button><button data-v="weather">🌤 WEATHER</button>
+        </div>
+
+        <div id="wx-star">
+          <div class="frame-wrap wx-frame" id="wx-frame"></div>
+          <div class="under-game" id="wx-star-btns">
+            <button class="btn" id="wx-prev" aria-label="Previous screen">⏮</button>
+            <button class="btn" id="wx-play" aria-label="Pause">⏸</button>
+            <button class="btn" id="wx-next" aria-label="Next screen">⏭</button>
+            <button class="btn big" id="wx-fs">⛶ FULLSCREEN</button>
+            <button class="btn" id="wx-music">🎵 MUSIC ON</button>
+          </div>
+          <p class="play-tip" id="wx-star-note"></p>
+        </div>
+
+        <div id="wx-weather">
+          <section class="spanel">
+            <div class="wx-head"><h2>CURRENT CONDITIONS</h2><button class="btn wx-auto" id="wx-units"></button></div>
+            <div id="wx-now" aria-live="polite"></div>
+          </section>
+          <section class="spanel"><h2>NEXT 24 HOURS</h2><div class="wx-hours" id="wx-hours" tabindex="0"></div></section>
+          <section class="spanel"><h2>7-DAY FORECAST</h2><p class="sp-note" id="wx-from"></p><div id="wx-days"></div></section>
+          <section class="spanel">
+            <h2 class="wx-h">RADAR</h2>
+            <div class="wx-map" id="wx-map"></div>
+            <div class="wx-play">
+              <button class="btn wx-auto" id="wx-anim">▶ PLAY</button>
+              <input type="range" id="wx-time" min="0" max="6" value="6" aria-label="Radar time">
+              <span id="wx-stamp"></span>
+            </div>
+            <div class="wx-legend" id="wx-legend"></div>
+            <p class="sp-note" id="wx-radar-note"></p>
+          </section>
+        </div>
+      </div>
+    </div>
+    <p class="stats-foot">Your location is saved in this browser only. Forecast by the <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> in the US and <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> elsewhere. <a href="https://github.com/netbymatt/ws4kp" target="_blank" rel="noopener">WeatherStar 4000+</a> by Matt Walsh. Not affiliated with The Weather Channel, and not for safety decisions.</p>
+  </main>
+
+  <footer>
+    Game files from the <a href="https://docs.google.com/document/d/1_FmH3BlSBQI7FGgAQL59-ZPe8eCxs35wel6JUyVaG8Q/" target="_blank" rel="noopener">Ultimate Game Stash</a>. All games belong to their original creators.
+  </footer>
+  <script src="js/weather.js"></script>
+</body>
+</html>

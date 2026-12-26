@@ -404,10 +404,10 @@
   window.addEventListener("storage", e => {
     if (e.key === FAV_KEY) syncFavUI();
     if (e.key === REC_KEY) document.dispatchEvent(new CustomEvent("gtp:recent"));
-    if (e.key === UNLOCK_KEY || e.key === "gtp-account") { applyTheme(); syncThemeUI(); }
+    if (e.key === UNLOCK_KEY || e.key === "gtp-account") { applyTheme(); syncThemeUI(); syncPages(); }
   });
   // js/account.js calls this after logging in/out or syncing changes the saved favorites, unlocks and recents
-  function refreshSaved() { applyTheme(); syncThemeUI(); syncFavUI(); document.dispatchEvent(new CustomEvent("gtp:recent")); }
+  function refreshSaved() { applyTheme(); syncThemeUI(); syncPages(); syncFavUI(); document.dispatchEvent(new CustomEvent("gtp:recent")); }
 
   // ---------- panels ----------
   function buildPanels() {
@@ -593,7 +593,8 @@
     const ci = $("code-in"), cm = $("code-msg");
     const doRedeem = () => {
       const r = redeemCode(ci.value);
-      cm.textContent = r.msg; cm.className = "redeem-msg " + (r.ok ? "ok" : "bad");
+      cm.textContent = r.msg + (r.url ? " " : ""); cm.className = "redeem-msg " + (r.ok ? "ok" : "bad");
+      if (r.url) { const a = document.createElement("a"); a.href = r.url; a.textContent = r.link; cm.append(a); }
       if (r.ok) { ci.value = ""; tc.style.display = "none"; }
     };
     $("code-btn").addEventListener("click", doRedeem);
@@ -719,12 +720,29 @@
     track("claim", "christmas"); track("theme", "christmas");
   }
   // ---------- redeem codes (codes live in js/config.js; rewards are kept forever in gtp-unlocks) ----------
+  const PAGES = { weather: { name: "Weather Channel", url: "weather.html", icon: "📺", home: "wx-app" } };   // pages a code can unlock (saved as "page:<key>"); home = an id only that page has
+  function syncPages() {   // top bar + All Games links, only for unlocked pages
+    document.querySelectorAll("[data-page]").forEach(e => e.remove());
+    for (const [k, p] of Object.entries(PAGES)) {
+      if (!hasUnlock("page:" + k)) continue;
+      const spacer = document.querySelector(".topbar .spacer"), lead = document.getElementById("mresults");
+      if (spacer && !document.getElementById(p.home)) spacer.insertAdjacentHTML("afterend", `<a class="tbtn wx-link" data-page="${k}" href="${p.url}" aria-label="${p.name}">${p.icon}<span class="lbl"> ${p.name.toUpperCase()}</span></a>`);
+      if (lead) lead.insertAdjacentHTML("beforebegin", `<a class="mrow home" data-page="${k}" href="${p.url}"><span style="background:var(--dark);color:var(--band-ink)">${p.icon}</span><b>${p.name}</b></a>`);
+    }
+    document.dispatchEvent(new CustomEvent("gtp:unlocks"));
+  }
   function redeemCode(raw) {
     const code = String(raw || "").replace(/\s+/g, "").toUpperCase();
     if (!code) return { ok: false, msg: "Type a code first." };
     const codes = S.codes || {};
     const key = Object.keys(codes).find(k => k.replace(/\s+/g, "").toUpperCase() === code);
     const reward = key && codes[key];
+    if (reward && PAGES[reward.page]) {
+      const p = PAGES[reward.page], had = hasUnlock("page:" + reward.page);
+      addUnlock("page:" + reward.page); addUnlock("code:" + code); syncPages();
+      track("claim", "page:" + reward.page);
+      return { ok: true, url: p.url, link: "Open " + p.name, msg: had ? `Already redeemed. The ${p.name} is in the top bar.` : `Code redeemed! The ${p.name} is now in the top bar.` };
+    }
     if (!reward || !THEMES[reward.theme]) return { ok: false, msg: "That code isn't valid. Check the spelling and try again." };
     const k = reward.theme, name = plainName(k);
     const had = hasUnlock(k);
@@ -776,6 +794,7 @@
     pageTitle = document.title;
     applyTheme();   // again now that <body> exists, for the snow
     buildPanels();
+    syncPages();
     applyCloak();
     setTimeout(xmasPopup, 900);
     document.querySelectorAll("[data-blank]").forEach(b => {

@@ -16,13 +16,14 @@ window.SITE = {
   christmas: { claimFrom: "2026-12-01", claimUntil: "2027-01-01" },
 
   // Redeem codes (Settings → Redeem a code). Typed codes ignore upper/lower case and spaces.
-  // Each code gives a reward that stays unlocked in that browser forever. Right now the only reward type is
-  // "theme" (a key from THEMES in js/common.js). Note: anyone who reads this file's source can see these codes.
+  // Each code gives a reward that stays unlocked in that browser forever. Reward types:
+  // "theme" (a key from THEMES in js/common.js) or "page" (a key from PAGES in js/common.js). Note: anyone who reads this file's source can see these codes.
   codes: {
     LEGACY27: { theme: "legacy" },
     NEWYEARS2027: { theme: "newyears" },
     WINTER27: { theme: "winter" },
-    WORLDJUNIOR27: { theme: "worldjuniors" }   // players pick a country in Settings (COUNTRIES in js/common.js)
+    WORLDJUNIOR27: { theme: "worldjuniors" },   // players pick a country in Settings (COUNTRIES in js/common.js)
+    WEATHERCHANNEL: { page: "weather" }
   },
 
   // The single PANIC button (and the ` key) goes to one of these — pick which one in Settings.

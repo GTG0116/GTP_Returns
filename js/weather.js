@@ -1,0 +1,399 @@
+// Weather Channel page (weather.html), unlocked with a code that has `page: "weather"` in js/config.js.
+// Free services, no keys: National Weather Service (US conditions + forecast), Open-Meteo (place search, forecast elsewhere), BigDataCloud (place name for a GPS position),
+// RainViewer (radar). The WeatherStar 4000+ is our own copy in weatherstar/ (US); other countries embed ws4kp-international.
+(function () {
+  const $ = id => document.getElementById(id), esc = GTP.esc;
+  const KEY = "gtp-weather", REFRESH_MS = 10 * 60000;
+  const US = ["US", "PR", "VI", "GU", "AS", "MP"];   // places the National Weather Service covers
+
+  document.querySelectorAll(".short-name").forEach(e => e.textContent = SITE.shortName);
+  document.title = "Weather Channel - " + SITE.shortName;
+
+  // ---------- saved in this browser: { loc: { name, lat, lon, cc }, view, metric, music } ----------
+  let st = {};
+  try { const o = JSON.parse(localStorage.getItem(KEY) || "{}"); if (o && typeof o === "object") st = o; } catch (e) {}
+  if (!st.loc || !isFinite(st.loc.lat) || !isFinite(st.loc.lon)) st.loc = null;
+  if (st.view !== "weather") st.view = "star";
+  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const isUS = () => US.includes(st.loc.cc);
+  const metric = () => (typeof st.metric === "boolean" ? st.metric : !isUS());
+
+  async function getJSON(url) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
+    try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error("HTTP " + r.status); return await r.json(); }
+    finally { clearTimeout(t); }
+  }
+  const say = (m, bad) => { $("wx-msg").textContent = m; $("wx-msg").classList.toggle("wx-bad", !!bad); };
+
+  // ---------- picking a location ----------
+  const STATES = { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming" };
+  const placeName = (...parts) => parts.filter((p, i) => p && parts.indexOf(p) === i).join(", ");
+
+  async function search(text) {
+    let q = text.trim(), hint = "";
+    const m = q.match(/^(.+?),\s*(.+)$/) || q.match(/^(.+\D)\s+([A-Za-z]{2})$/);   // "Buffalo, NY", "Buffalo NY", "Paris, France"
+    if (m && (q.includes(",") || STATES[m[2].toUpperCase()])) { q = m[1].trim(); hint = m[2].trim(); }
+    const d = await getJSON("https://geocoding-api.open-meteo.com/v1/search?language=en&count=" + (hint ? 50 : 8) + "&name=" + encodeURIComponent(q));
+    let list = (d.results || []).map(r => ({ name: placeName(r.name, r.admin1, r.country_code === "US" ? "" : r.country),
+      lat: r.latitude, lon: r.longitude, cc: r.country_code || "", where: [r.admin1, r.country, r.country_code].map(x => (x || "").toLowerCase()) }));
+    if (hint) {
+      const state = STATES[hint.toUpperCase()], h = hint.split(",")[0].trim().toLowerCase();
+      const fit = list.filter(r => (state && r.cc === "US" && r.where[0] === state.toLowerCase()) || r.where.some(w => w && (w === h || (h.length > 2 && w.startsWith(h)))));
+      if (fit.length) list = fit;
+    }
+    return list.slice(0, 6);
+  }
+
+  let found = [], ask = 0, typing;
+  const hideSug = () => { $("wx-sug").style.display = "none"; };
+  async function suggest() {
+    const q = $("wx-q").value, mine = ++ask;
+    if (q.trim().length < 2) { found = []; hideSug(); return []; }
+    const list = await search(q);
+    if (mine !== ask) return null;   // something newer was typed
+    found = list;
+    $("wx-sug").innerHTML = list.map((r, i) => `<button type="button" data-i="${i}">${esc(r.name)}</button>`).join("");
+    $("wx-sug").style.display = list.length ? "" : "none";
+    return list;
+  }
+  $("wx-q").addEventListener("input", () => { clearTimeout(typing); ask++; say(""); typing = setTimeout(() => suggest().catch(() => {}), 300); });
+  $("wx-sug").addEventListener("click", e => { const b = e.target.closest("[data-i]"); if (b) setLoc(found[b.dataset.i]); });
+  document.addEventListener("click", e => { if (!e.target.closest(".wx-in")) hideSug(); });
+  $("wx-q").addEventListener("keydown", e => { if (e.key === "Escape") hideSug(); });
+  $("wx-form").addEventListener("submit", async e => {
+    e.preventDefault(); clearTimeout(typing);
+    if ($("wx-q").value.trim().length < 2) { say("Type a city or ZIP code first.", true); return; }
+    say("Searching…");
+    try {
+      const list = await suggest();
+      if (!list) return;
+      if (list.length) setLoc(list[0]); else say("Couldn't find that place. Try a city name or ZIP code.", true);
+    } catch (err) { say("The place search isn't responding. Try again in a moment.", true); }
+  });
+
+  async function nameOf(lat, lon) {   // no lat/lon = rough guess from the internet connection
+    const d = await getJSON("https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=en" + (lat === undefined ? "" : `&latitude=${lat}&longitude=${lon}`));
+    return { name: placeName(d.city || d.locality, d.principalSubdivision, d.countryCode === "US" ? "" : d.countryName) || "My location", lat: d.latitude, lon: d.longitude, cc: d.countryCode || "" };
+  }
+  const inUS = (lat, lon) => [[24, 49.5, -125, -66], [51, 72, -180, -129], [18, 23, -161, -154], [17, 19, -68, -64], [13, 21, 144, 146]].some(b => lat >= b[0] && lat <= b[1] && lon >= b[2] && lon <= b[3]);   // roughly
+  const round = v => Math.round(v * 1000) / 1000;
+  function locate() {
+    const btn = $("wx-gps"), mine = ++ask;   // choosing a place while this runs wins
+    const done = (loc, msg) => { btn.disabled = false; if (mine !== ask) return; if (loc) setLoc(loc); say(msg || "", !loc); };
+    btn.disabled = true; say("Finding your location…");
+    const rough = async () => {
+      try { const l = await nameOf(); if (!isFinite(l.lat) || !isFinite(l.lon)) throw 0; done(l, "This is a rough guess from your internet connection. If it's wrong, type your city above."); }
+      catch (e) { done(null, "Couldn't find your location. Type your city or ZIP code instead."); }
+    };
+    if (!navigator.geolocation) { rough(); return; }
+    navigator.geolocation.getCurrentPosition(async p => {
+      const lat = round(p.coords.latitude), lon = round(p.coords.longitude);
+      let l = null; try { l = await nameOf(lat, lon); } catch (e) {}
+      // without a country, guess from the position so the right WeatherStar loads
+      done({ name: l ? l.name : "My location", lat, lon, cc: l ? l.cc : inUS(lat, lon) ? "US" : "" });
+    }, err => {
+      if (err.code === 1) done(null, "Location access is blocked for this site. Allow it in your browser, or type your city or ZIP code.");
+      else rough();
+    }, { timeout: 10000, maximumAge: 600000 });
+  }
+  $("wx-gps").addEventListener("click", locate);
+
+  function setLoc(l) {
+    ask++; clearTimeout(typing);
+    st.loc = { name: l.name, lat: round(l.lat), lon: round(l.lon), cc: l.cc }; store();
+    $("wx-q").value = ""; found = []; hideSug(); say("");
+    data = null; radarFor = ""; stopStar();
+    show();
+  }
+
+  // ---------- views ----------
+  function show() {
+    const open = GTP.hasUnlock("page:weather");
+    $("wx-locked").style.display = open ? "none" : "";
+    $("wx-app").style.display = open ? "" : "none";
+    $("wx-main").style.display = st.loc ? "" : "none";
+    $("wx-place").textContent = open && st.loc ? "📍 " + st.loc.name : "";
+    if (!open || !st.loc) {
+      stopStar(); stopAnim();
+      if (open && !$("wx-msg").textContent) say("Enter a location to get started. It will be remembered next time.");
+      return;
+    }
+    const star = st.view === "star";
+    $("wx-tabs").querySelectorAll("button").forEach(b => { const on = b.dataset.v === st.view; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    $("wx-star").style.display = star ? "" : "none";
+    $("wx-weather").style.display = star ? "none" : "";
+    if (star) { stopAnim(); startStar(); } else { restStar(); loadWeather(); startRadar(); }
+  }
+  $("wx-tabs").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b && b.dataset.v !== st.view) { st.view = b.dataset.v; store(); show(); } });
+  $("wx-open-settings").addEventListener("click", () => document.querySelector(".gear").click());
+
+  // ---------- WeatherStar 4000 ----------
+  // Ours runs in a frame on this same site, shown bare ("kiosk" mode). Its own buttons still exist there, just hidden, so ours press them.
+  let starUrl = "", resting = false;
+  const inStar = id => { try { const f = $("wx-frame").firstChild; return f && f.contentDocument.getElementById(id); } catch (e) { return null; } };   // null for the international one
+  const press = id => { const b = inStar(id); if (b) b.click(); };
+  const starPlays = () => { const b = inStar("NavigatePlay"); return !!b && b.title === "Pause"; };
+  const starMusic = () => { const b = inStar("ToggleMedia"); return !!b && b.getAttribute("aria-pressed") === "true"; };
+  function stopStar() { $("wx-frame").replaceChildren(); starUrl = ""; resting = false; }
+  function restStar() {   // off screen: silent and paused, but still loaded so coming back is instant
+    if (!isUS()) { stopStar(); return; }
+    if (!inStar("NavigatePlay")) { stopStar(); return; }   // still loading
+    if (starMusic()) press("ToggleMedia");
+    resting = starPlays(); if (resting) press("NavigatePlay");
+  }
+  function starButtons() {
+    $("wx-play").textContent = starPlays() ? "⏸" : "▶"; $("wx-play").setAttribute("aria-label", starPlays() ? "Pause" : "Play");
+    $("wx-music").textContent = starMusic() ? "🔇 MUSIC OFF" : "🎵 MUSIC ON";
+  }
+  function startStar() {
+    const us = isUS(), l = st.loc, small = innerWidth < 600;
+    const place = { latLonQuery: l.name, latLon: JSON.stringify({ lat: l.lat, lon: l.lon }) };
+    const url = us ? "weatherstar/index.html?" + new URLSearchParams({ ...place, kiosk: true, viewMode: small ? "standard" : "wide-enhanced", units: metric() ? "si" : "us", mediaPlaying: false })
+      : "https://mwood77.github.io/ws4kp-international/?" + new URLSearchParams(place);   // its kiosk mode is cut off, so it keeps its own controls
+    $("wx-star-btns").style.display = us ? "" : "none";
+    $("wx-star-note").textContent = us ? "The arrow keys and Space work too after you click the picture. On a phone, swipe to change screens."
+      : "Outside the US this uses the international WeatherStar from another site, which has fewer screens.";
+    if (url === starUrl) { if (resting) press("NavigatePlay"); resting = false; if (st.music && !starMusic()) press("ToggleMedia"); return; }
+    stopStar(); starUrl = url;
+    $("wx-frame").classList.toggle("wx-tall", !us); $("wx-frame").classList.toggle("wx-43", us && small);
+    const f = document.createElement("iframe");
+    f.title = "WeatherStar 4000"; f.allow = "autoplay *; fullscreen *; screen-wake-lock *"; f.src = url;
+    if (us) f.addEventListener("load", () => {
+      const play = inStar("NavigatePlay"), box = inStar("ToggleMediaContainer"); if (!play || !box) return;
+      let ready = false;
+      const update = () => {
+        starButtons();
+        if (!ready && box.classList.contains("available")) { ready = true; if (st.music) press("ToggleMedia"); }   // music was on last time
+      };
+      const seen = new MutationObserver(update);
+      seen.observe(play, { attributes: true }); seen.observe(box, { attributes: true, subtree: true });
+      f.contentWindow.addEventListener("keydown", e => { if (e.key === SITE.panicKey) GTP.panic(); });   // keep the panic key working in there
+      update();
+    });
+    $("wx-frame").replaceChildren(f);
+  }
+  $("wx-prev").addEventListener("click", () => press("NavigatePrevious"));
+  $("wx-play").addEventListener("click", () => press("NavigatePlay"));
+  $("wx-next").addEventListener("click", () => press("NavigateNext"));
+  $("wx-music").addEventListener("click", () => { press("ToggleMedia"); st.music = starMusic(); store(); });
+  $("wx-fs").addEventListener("click", () => {
+    const w = $("wx-frame"), go = w.requestFullscreen || w.webkitRequestFullscreen;
+    const no = () => GTP.toast("Fullscreen isn't available in this browser.");
+    if (!go) { no(); return; }
+    const p = go.call(w); if (p && p.catch) p.catch(no);
+  });
+
+  // ---------- current conditions + forecast ----------
+  const CODES = { 0: ["Clear", "☀️"], 1: ["Mostly clear", "🌤️"], 2: ["Partly cloudy", "⛅"], 3: ["Cloudy", "☁️"], 45: ["Fog", "🌫️"], 48: ["Freezing fog", "🌫️"],
+    51: ["Light drizzle", "🌦️"], 53: ["Drizzle", "🌦️"], 55: ["Heavy drizzle", "🌧️"], 56: ["Light freezing drizzle", "🧊"], 57: ["Freezing drizzle", "🧊"],
+    61: ["Light rain", "🌦️"], 63: ["Rain", "🌧️"], 65: ["Heavy rain", "🌧️"], 66: ["Light freezing rain", "🧊"], 67: ["Freezing rain", "🧊"],
+    71: ["Light snow", "🌨️"], 73: ["Snow", "🌨️"], 75: ["Heavy snow", "❄️"], 77: ["Snow grains", "🌨️"], 80: ["Light showers", "🌦️"], 81: ["Showers", "🌧️"], 82: ["Heavy showers", "🌧️"],
+    85: ["Snow showers", "🌨️"], 86: ["Heavy snow showers", "❄️"], 95: ["Thunderstorms", "⛈️"], 96: ["Storms with hail", "⛈️"], 99: ["Storms with heavy hail", "⛈️"] };
+  const sky = (c, day) => { const x = CODES[c] || ["Unknown", "❔"]; return [day === 0 && c === 0 ? "Clear" : x[0], day === 0 && c <= 1 ? "🌙" : day === 0 && c === 2 ? "☁️" : x[1]]; };
+  const has = v => v !== null && v !== undefined;
+  const deg = v => (has(v) ? Math.round(v) + "°" : "–");
+  const pct = v => (has(v) ? Math.round(v) + "%" : "–");
+  const DIRS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+  // times arrive as the place's own local time ("2026-12-26T15:00"), so read them without converting time zones
+  const clock = (s, mins) => { const h = Number(s.slice(11, 13)); return (h % 12 || 12) + (mins ? s.slice(13, 16) : "") + (h < 12 ? " AM" : " PM"); };
+  const dayName = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+
+  // Both sources are turned into the same shape: { now, hours: [], days: [], from, note }
+  // NWS icon addresses end in a condition name, e.g. .../land/day/rain_showers,40?size=small
+  const NWS_ICONS = { skc: "☀️", few: "🌤️", sct: "⛅", bkn: "🌥️", ovc: "☁️", snow: "🌨️", rain_snow: "🌨️", rain_sleet: "🌨️", snow_sleet: "🌨️", sleet: "🌨️", fzra: "🧊", rain_fzra: "🧊", snow_fzra: "🧊",
+    rain: "🌧️", rain_showers: "🌦️", rain_showers_hi: "🌦️", tsra: "⛈️", tsra_sct: "⛈️", tsra_hi: "⛈️", tornado: "🌪️", hurricane: "🌀", tropical_storm: "🌀", dust: "🌫️", smoke: "🌫️", haze: "🌫️", fog: "🌫️", hot: "🥵", cold: "🥶", blizzard: "❄️" };
+  function nwsIcon(url, day) {
+    const m = String(url || "").match(/\/(day|night)\/([a-z_]+)/), k = m ? m[2].replace(/^wind_/, "") : "";
+    return !day && (k === "skc" || k === "few") ? "🌙" : !day && (k === "sct" || k === "bkn") ? "☁️" : NWS_ICONS[k] || "";
+  }
+  const nwsGet = async url => { try { return (await getJSON(url)).properties; } catch (e) { await new Promise(ok => setTimeout(ok, 800)); return (await getJSON(url)).properties; } };   // it fails now and then; a second try usually works
+  let spot = null;   // the forecast office, grid square and stations for a location never change while the page is open
+  async function nwsSpot(l) {
+    const key = l.lat + "," + l.lon;
+    if (!spot || spot.key !== key) spot = { key, p: (async () => {
+      const p = await nwsGet("https://api.weather.gov/points/" + key);
+      const st = await getJSON(p.observationStations + "?limit=10").catch(() => ({ features: [] }));
+      return { p, stations: st.features.map(f => f.properties).filter(s => !s.distance || s.distance.value < 65000) }   /* within 40 miles */;
+    })() };
+    const mine = spot;
+    try { return await mine.p; } catch (e) { if (spot === mine) spot = null; throw e; }
+  }
+  async function observed(stations) {   // latest report from the closest station that has a recent one
+    for (const some of [stations.slice(0, 3), stations.slice(3, 10)]) {   // most places are settled by the first three
+      const got = await Promise.all(some.map(async s => {
+        try {
+          const o = (await getJSON(`https://api.weather.gov/stations/${s.stationIdentifier}/observations/latest`)).properties;
+          return has(o.temperature.value) && Date.now() - Date.parse(o.timestamp) < 2.5 * 36e5 ? { o, name: s.name } : null;
+        } catch (e) { return null; }
+      }));
+      const hit = got.find(Boolean); if (hit) return hit;
+    }
+    return null;
+  }
+  async function fromNWS(l, m) {
+    const { p, stations } = await nwsSpot(l), u = m ? "?units=si" : "?units=us";
+    const [day, hour, obs] = await Promise.all([nwsGet(p.forecast + u), nwsGet(p.forecastHourly + u), observed(stations)]);
+    const hours = hour.periods.filter(x => Date.parse(x.endTime) > Date.now()).slice(0, 24), h = hours[0];
+    if (!h) throw new Error("no forecast");
+    const T = c => (has(c) ? (m ? c : c * 1.8 + 32) : null), W = k => (has(k) ? (m ? k : k / 1.609344) : null), unit = m ? "km/h" : "mph";
+    const v = k => (obs && obs.o[k] ? obs.o[k].value : null), or = (a, b) => (has(a) ? a : b);
+    const hw = Math.max(...(h.windSpeed.match(/\d+/g) || [0]).map(Number));   // "5 to 10 mph"
+    const temp = or(T(v("temperature")), h.temperature), rh = or(v("relativeHumidity"), h.relativeHumidity.value), dew = or(T(v("dewpoint")), T(h.dewpoint.value));
+    const wind = or(W(v("windSpeed")), hw), filled = obs && !has(v("windSpeed"));
+    const dir = filled || !obs ? h.windDirection : has(v("windDirection")) ? DIRS[Math.round(v("windDirection") / 22.5) % 16] : "";
+    let feels = or(T(v("windChill")), T(v("heatIndex")));
+    if (!has(feels)) {   // the NWS wind chill formula, for when the station doesn't send one
+      const f = m ? temp * 1.8 + 32 : temp, mph = m ? wind / 1.609344 : wind;
+      const c = f <= 50 && mph > 3 ? 35.74 + .6215 * f - 35.75 * mph ** .16 + .4275 * f * mph ** .16 : f; feels = m ? (c - 32) / 1.8 : c;
+    }
+    const gust = W(v("windGust")), hpa = or(v("seaLevelPressure"), v("barometricPressure")), vis = v("visibility"), sun = p.astronomicalData || {};
+    const days = [];
+    for (const x of day.periods) {   // day + night halves → one row per day
+      let d = days[days.length - 1];
+      if (x.isDaytime || !d) days.push(d = { name: x.isDaytime && x.number > 1 ? dayName(x.startTime.slice(0, 10)) : x.name, icon: nwsIcon(x.icon, x.isDaytime), text: x.shortForecast, pop: null, hi: null, lo: null, more: [] });
+      if (x.isDaytime) d.hi = x.temperature; else d.lo = x.temperature;
+      const pop = x.probabilityOfPrecipitation.value || 0;
+      if (!x.isDaytime && has(d.hi) && pop >= 30 && pop >= d.pop + 20) d.text += `. Night: ${x.shortForecast}`;   // the row shows the day, so mention a wet night
+      d.pop = Math.max(d.pop || 0, pop);
+      d.more.push([x.name, x.detailedForecast]);
+    }
+    return { from: "National Weather Service",
+      now: { icon: nwsIcon(obs && obs.o.icon, h.isDaytime) || nwsIcon(h.icon, h.isDaytime), text: (obs && obs.o.textDescription) || h.shortForecast, temp, feels, stats: [
+        ["Wind", wind >= 1 ? `${dir} ${Math.round(wind)} ${unit}` : "Calm"], ["Gusts", has(gust) ? `${Math.round(gust)} ${unit}` : "–"], ["Humidity", pct(rh)], ["Dew point", deg(dew)],
+        ["Pressure", has(hpa) ? (m ? Math.round(hpa / 100) + " hPa" : (hpa * .0002953).toFixed(2) + " in") : "–"], ["Visibility", has(vis) ? (m ? Math.round(vis / 1000) + " km" : Math.round(vis / 1609.34) + " mi") : "–"],
+        ["Sunrise", sun.sunrise ? clock(sun.sunrise, true) : "–"], ["Sunset", sun.sunset ? clock(sun.sunset, true) : "–"]] },
+      note: obs ? `Reported at ${new Date(obs.o.timestamp).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: p.timeZone })} local time by ${obs.name}.${filled ? " The station didn't report wind, so that is from the forecast." : ""}`
+        : "No nearby station has a recent temperature, so this is the forecast for the current hour.",
+      hours: hours.map(x => ({ t: x.startTime, icon: nwsIcon(x.icon, x.isDaytime), text: x.shortForecast, temp: x.temperature, pop: x.probabilityOfPrecipitation.value })),
+      days: days.slice(0, 7) };
+  }
+  async function fromOpenMeteo(l, m) {
+    const d = await getJSON("https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({ latitude: l.lat, longitude: l.lon, timezone: "auto", forecast_days: 7, forecast_hours: 24,
+      current: "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,visibility",
+      hourly: "temperature_2m,weather_code,precipitation_probability,is_day",
+      daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,snowfall_sum,sunrise,sunset",
+      temperature_unit: m ? "celsius" : "fahrenheit", wind_speed_unit: m ? "kmh" : "mph", precipitation_unit: m ? "mm" : "inch" }));
+    const c = d.current, h = d.hourly, y = d.daily, wind = m ? "km/h" : "mph", [text, icon] = sky(c.weather_code, c.is_day);
+    return { from: "Open-Meteo",
+      now: { icon, text, temp: c.temperature_2m, feels: c.apparent_temperature, stats: [
+        ["Wind", `${DIRS[Math.round(c.wind_direction_10m / 22.5) % 16]} ${Math.round(c.wind_speed_10m)} ${wind}`], ["Gusts", `${Math.round(c.wind_gusts_10m)} ${wind}`],
+        ["Humidity", pct(c.relative_humidity_2m)], ["Dew point", deg(c.dew_point_2m)], ["Pressure", m ? Math.round(c.pressure_msl) + " hPa" : (c.pressure_msl * .02953).toFixed(2) + " in"],
+        ["Visibility", !has(c.visibility) ? "–" : m ? Math.min(16, Math.round(c.visibility / 1000)) + " km" : Math.min(10, Math.round(c.visibility / 5280)) + " mi"],
+        ["Sunrise", clock(y.sunrise[0], true)], ["Sunset", clock(y.sunset[0], true)]] },
+      note: `Estimated for ${clock(c.time, true)} local time.`,
+      hours: h.time.map((t, i) => { const [x, ic] = sky(h.weather_code[i], h.is_day[i]); return { t, icon: ic, text: x, temp: h.temperature_2m[i], pop: h.precipitation_probability[i] }; }),
+      days: y.time.map((t, i) => { const [x, ic] = sky(y.weather_code[i], 1), snow = y.snowfall_sum[i], wet = y.precipitation_sum[i];
+        const amt = snow >= .1 ? `, ${snow.toFixed(1)} ${m ? "cm" : "in"} snow` : wet >= (m ? .3 : .01) ? `, ${wet.toFixed(m ? 1 : 2)} ${m ? "mm" : "in"}` : "";
+        return { name: i ? dayName(t) : "Today", icon: ic, text: x + amt, pop: y.precipitation_probability_max[i], hi: y.temperature_2m_max[i], lo: y.temperature_2m_min[i], more: [] }; }) };
+  }
+
+  let data = null, dataKey = "", dataAt = 0, wxAsk = 0;
+  async function loadWeather() {
+    const m = metric(), l = st.loc, key = [l.lat, l.lon, m].join();
+    $("wx-units").textContent = m ? "SWITCH TO °F" : "SWITCH TO °C";
+    if (data && dataKey === key && Date.now() - dataAt < REFRESH_MS) return;
+    const mine = ++wxAsk;
+    if (!data || dataKey !== key) { $("wx-now").innerHTML = `<p class="empty">Loading…</p>`; $("wx-hours").innerHTML = $("wx-days").innerHTML = ""; }
+    try {
+      let d;
+      if (isUS()) { try { d = await fromNWS(l, m); } catch (e) { d = await fromOpenMeteo(l, m); d.note += " The National Weather Service isn't responding, so this is from Open-Meteo."; } }
+      else d = await fromOpenMeteo(l, m);
+      if (mine !== wxAsk) return;
+      data = d; dataKey = key; dataAt = Date.now(); drawWeather(d);
+    } catch (e) {
+      if (mine === wxAsk && !(data && dataKey === key)) $("wx-now").innerHTML = `<p class="empty">Couldn't load the weather. <a href="#" id="wx-retry">Try again</a></p>`;
+    }
+  }
+  function drawWeather(d) {
+    const n = d.now;
+    $("wx-now").innerHTML = `<div class="wx-now"><div class="wx-big"><i>${n.icon}</i><b>${deg(n.temp)}</b><div>${esc(n.text)}<small>Feels like ${deg(n.feels)}</small></div></div>
+      <div class="wx-stats">${n.stats.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join("")}</div></div><p class="sp-note">${esc(d.note)}</p>`;
+    $("wx-hours").innerHTML = d.hours.map((h, i) => `<div title="${esc(h.text)}"><span>${i ? clock(h.t) : "Now"}</span><i>${h.icon}</i><b>${deg(h.temp)}</b><small>💧 ${pct(h.pop)}</small></div>`).join("");
+    $("wx-days").innerHTML = d.days.map(y => {
+      const row = `<b>${esc(y.name)}</b><i>${y.icon}</i><span>${esc(y.text)}</span><em>💧 ${pct(y.pop)}</em><strong>${has(y.hi) ? deg(y.hi) : ""} <small>${has(y.lo) ? deg(y.lo) : ""}</small></strong>`;
+      return y.more.length ? `<details><summary class="wx-day">${row}</summary>${y.more.map(([k, t]) => `<p><b>${esc(k)}:</b> ${esc(t)}</p>`).join("")}</details>` : `<div class="wx-day">${row}</div>`; }).join("");
+    $("wx-from").textContent = `Forecast from ${d.from}.${d.days[0].more.length ? " Click a day for the full forecast." : ""}`;
+  }
+  $("wx-now").addEventListener("click", e => { if (e.target.id === "wx-retry") { e.preventDefault(); loadWeather(); } });
+  $("wx-units").addEventListener("click", () => { st.metric = !metric(); store(); loadWeather(); });
+
+  // ---------- radar (RainViewer, worldwide) ----------
+  const FRAMES = 7;   // 10 minutes apart
+  const KEYS = {   // RainViewer's "Universal Blue" colors, which has a separate scale for snow (rainviewer.com/files/rainviewer_api_colors_table.csv)
+    Rain: "#cec087,#88ddee 15%,#00a3e0 30%,#005588 48%,#ffee00 50%,#ffaa00 62%,#ff4400 70%,#c10000 82%,#ff77ff",
+    Snow: "#bfffff,#7fbfff 30%,#4f8fff 60%,#2f6fff 80%,#0f4fff" };
+  $("wx-legend").innerHTML = Object.entries(KEYS).map(([k, c]) => `<span><i style="background:linear-gradient(90deg,${c})"></i>${k}</span>`).join("") + "<small>Light → heavy</small>";
+
+  let L = null, map = null, dot = null, radarFor = "", frames = [], times = [], cur = 0, playing = null, gen = 0, listAt = 0, leafletP = null;
+  function leaflet() {
+    return leafletP = leafletP || new Promise((ok, no) => {
+      const css = document.createElement("link"), js = document.createElement("script"), at = "https://unpkg.com/leaflet@1.9.4/dist/leaflet";
+      css.rel = "stylesheet"; css.href = at + ".css"; css.integrity = "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="; css.crossOrigin = "";
+      js.src = at + ".js"; js.integrity = "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="; js.crossOrigin = "";
+      let left = 2; css.onload = js.onload = () => { if (!--left) ok(window.L); };
+      css.onerror = js.onerror = () => { leafletP = null; css.remove(); js.remove(); no(new Error("map")); };
+      document.head.append(css, js);
+    });
+  }
+  const note = t => { $("wx-radar-note").textContent = t; };
+  async function startRadar() {
+    try { L = await leaflet(); } catch (e) { note("The radar map couldn't load. It may be blocked on this network."); return; }
+    if (st.view !== "weather" || !st.loc) return;
+    const at = [st.loc.lat, st.loc.lon];
+    if (!map) {
+      map = L.map("wx-map", { center: at, zoom: 7, minZoom: 3, maxZoom: 10, scrollWheelZoom: false });
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { className: "wx-base", attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);   // darkened in css/style.css
+      dot = L.circleMarker(at, { radius: 6, color: "#fff", weight: 2, fillColor: "#e11d2e", fillOpacity: 1 }).addTo(map);
+    }
+    map.invalidateSize();
+    if (radarFor !== at.join()) { radarFor = at.join(); dot.setLatLng(at); map.setView(at, 7, { animate: false }); newList(); }
+    else if (Date.now() - listAt > REFRESH_MS / 2) newList();
+  }
+  function clearFrames() { gen++; frames.forEach(f => { if (f.layer) f.layer.remove(); }); frames = times.map(() => ({})); }
+  async function newList() {   // which moments the radar has
+    stopAnim(); times = []; clearFrames(); const mine = gen; listAt = Date.now();
+    $("wx-stamp").textContent = "Loading…"; note("");
+    try {
+      const d = await getJSON("https://api.rainviewer.com/public/weather-maps.json");
+      if (mine !== gen) return;
+      times = d.radar.past.slice(-FRAMES).map(f => ({ t: f.time * 1000, url: d.host + f.path }));
+      if (!times.length) throw new Error("no times");
+      clearFrames(); $("wx-time").max = times.length - 1;
+      showFrame(times.length - 1);
+      note("Drag to move the map.");
+    } catch (e) {
+      if (mine === gen) { $("wx-stamp").textContent = ""; note("The radar isn't responding right now. Try again in a few minutes."); }
+    }
+  }
+  function loadFrame(i) {   // a moment's tiles are only fetched the first time it's needed
+    const fr = frames[i];
+    if (!fr.ready) fr.ready = new Promise(ok => {
+      fr.layer = L.tileLayer(times[i].url + "/256/{z}/{x}/{y}/2/1_1.png", { opacity: 0, maxNativeZoom: 7, attribution: 'Weather data by <a href="https://www.rainviewer.com/">RainViewer</a>' });
+      fr.layer.once("load", ok); setTimeout(ok, 6000); fr.layer.addTo(map);
+    });
+    return fr.ready;
+  }
+  function showFrame(i) {
+    cur = i; $("wx-time").value = i; loadFrame(i);
+    frames.forEach((f, n) => { if (f.layer) f.layer.setOpacity(n === i ? .8 : 0); });
+    $("wx-stamp").textContent = new Date(times[i].t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  function stopAnim() { clearTimeout(playing); playing = null; $("wx-anim").textContent = "▶ PLAY"; }
+  async function play() {
+    const mine = gen; if (!times.length) return;
+    $("wx-anim").textContent = "⏸ PAUSE"; const me = playing = setTimeout(() => {}, 0);
+    await Promise.all(times.map((_, i) => loadFrame(i)));
+    if (mine !== gen || playing !== me) return;
+    const step = () => { showFrame((cur + 1) % times.length); playing = setTimeout(step, cur === times.length - 1 ? 1500 : 500); };
+    step();
+  }
+  $("wx-anim").addEventListener("click", () => (playing ? stopAnim() : play()));
+  $("wx-time").addEventListener("input", e => { stopAnim(); if (times.length) showFrame(Number(e.target.value)); });
+
+  // ---------- start ----------
+  document.addEventListener("gtp:unlocks", show);   // code redeemed, or an account synced
+  const fresh = () => { if (!document.hidden && st.loc && st.view === "weather" && GTP.hasUnlock("page:weather")) { loadWeather(); if (map && !playing) startRadar(); } };
+  setInterval(fresh, 60000);   // each part only reloads once it's old enough
+  document.addEventListener("visibilitychange", fresh);
+  document.addEventListener("DOMContentLoaded", show);
+})();
