@@ -47,17 +47,20 @@
 
       <div id="wx-main" style="display:none">
         <div class="seg wx-tabs" id="wx-tabs" role="group" aria-label="View">
-          <button data-v="star">📺 WEATHERSTAR 4000</button><button data-v="weather">🌤 WEATHER</button>
+          <button data-v="star">📺 GTP WXCAST</button><button data-v="weather">🌤 WEATHER</button>
         </div>
 
         <div id="wx-star">
           <div class="frame-wrap wx-frame" id="wx-frame"></div>
+          <div class="wx-channels" id="wx-channels" role="group" aria-label="Channels"></div>
           <div class="under-game" id="wx-star-btns">
             <button class="btn" id="wx-prev" aria-label="Previous screen">⏮</button>
             <button class="btn" id="wx-play" aria-label="Pause">⏸</button>
             <button class="btn" id="wx-next" aria-label="Next screen">⏭</button>
             <button class="btn big" id="wx-fs">⛶ FULLSCREEN</button>
             <button class="btn" id="wx-music">🎵 MUSIC ON</button>
+            <button class="btn" id="wx-track" style="display:none">NEXT TRACK</button>
+            <button class="btn" id="wx-crt">📺 CRT LINES OFF</button>
           </div>
           <p class="play-tip" id="wx-star-note"></p>
         </div>
@@ -83,12 +86,13 @@
         </div>
       </div>
     </div>
-    <p class="stats-foot">Your location is saved in this browser only. Forecast by the <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> in the US and <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> elsewhere. <a href="https://github.com/netbymatt/ws4kp" target="_blank" rel="noopener">WeatherStar 4000+</a> by Matt Walsh. Not affiliated with The Weather Channel, and not for safety decisions.</p>
+    <p class="stats-foot">Your location is saved in this browser only. Forecast by the <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> in the US and <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> elsewhere. US radar by <a href="https://www.nssl.noaa.gov/projects/mrms/" target="_blank" rel="noopener">NOAA MRMS</a>. Outside the US the channel is <a href="https://github.com/mwood77/ws4kp-international" target="_blank" rel="noopener">WeatherStar 4000+ International</a>. Not affiliated with The Weather Channel, and not for safety decisions.</p>
   </main>
 
   <footer>
     Game files from the <a href="https://docs.google.com/document/d/1_FmH3BlSBQI7FGgAQL59-ZPe8eCxs35wel6JUyVaG8Q/" target="_blank" rel="noopener">Ultimate Game Stash</a>. All games belong to their original creators.
   </footer>
+  <script src="js/radar.js"></script>
   <script src="js/weather.js"></script>
 </body>
 </html>

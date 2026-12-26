@@ -88,11 +88,14 @@ Don't change the `gtp-accounts-v1` text or the `600000` in `js/account.js`, on a
   `WEATHERCHANNEL` → the **Weather Channel** page (below) instead of a theme.
   Codes are visible to anyone who reads the site's source.
 - **Weather Channel** (`weather.html`, logic in `js/weather.js`): unlocked by code; a link then shows in the top bar and All Games. Players type a city or ZIP or use
-  their device location (saved in that browser as `gtp-weather`, never sent to the account), then switch between the WeatherStar 4000+ and a normal weather view
+  their device location (saved in that browser as `gtp-weather`, never sent to the account), then switch between GTP WXCAST (the retro channel) and a normal weather view
   (current conditions, 24 hours, 7 days, radar). Uses free services with no keys: the National Weather Service API (US conditions and forecast), Open-Meteo (place search,
-  forecast elsewhere and as a backup), BigDataCloud (names a GPS position), RainViewer (radar), OpenStreetMap tiles and Leaflet from unpkg.
-  `weatherstar/` is a copy of [WeatherStar 4000+](https://github.com/netbymatt/ws4kp) 8.3.0 (MIT, by Matt Walsh). Don't edit it by hand: `weatherstar/build.py` makes the whole
-  folder from the project's source, and the top of that file says how to update. It's US-only, so other countries embed `ws4kp-international` from its own site. Pages a code can unlock are `PAGES` in `js/common.js`.
+  forecast elsewhere and as a backup), BigDataCloud (names a GPS position), OpenStreetMap tiles and Leaflet from unpkg.
+  The radar in the US (`js/radar.js`) is NOAA MRMS, combining its precipitation type and reflectivity pictures into rain, snow and ice, the same way the channel does. NOAA has no ice
+  category, so "ice" is rain falling where Open-Meteo says it's 32°F or colder. Other countries, and the US if NOAA is down, use RainViewer.
+  `wxcast/` is a copy of the separate retro weather channel project. To update it, copy that project's files over, then put back the small GTP changes: `js/embed.js` (and its
+  script tag in `index.html`), the `.embed` rules in `style.css`, and the lines in `js/main.js` that mention `EMBED` or `tellPage`. It's US-only, so other countries embed
+  `ws4kp-international` from its own site. Pages a code can unlock are `PAGES` in `js/common.js`.
 - **Leaderboard themes**: **Top 5** (top 5 on any board), **Champion** (#1 on any board) and **Grand Champion** (#1 on all five boards at the same time).
   They only work while the player holds the place. The server checks on every sync (`placesOf` in `worker/api.js`), and someone who drops falls back to the best
   leaderboard theme they still have. A lost place can take a few minutes to show. Ties go to whoever has more play time, so each place has one player. The rules are `RANK_THEMES` in `js/common.js`.

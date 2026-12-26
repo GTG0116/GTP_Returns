@@ -1,4 +1,2 @@
 /*
   Permissions-Policy: gamepad=*, fullscreen=*, autoplay=*
-/weatherstar/*
-  Cache-Control: public, max-age=86400

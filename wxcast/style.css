@@ -1,0 +1,39 @@
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { background: #2c1a0e; color-scheme: dark; }
+/* wood-panelled den */
+body { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 10px;
+  background:
+    repeating-linear-gradient(90deg, #140a04 0 4px, #0000 4px 136px),
+    repeating-linear-gradient(90deg, #0000 0 24px, #1a0c0488 24px 28px, #0000 28px 60px, #0003 60px 64px, #0000 64px 100px, #ffb0600c 100px 108px),
+    #4a2c16; }
+main { width: 100%; }
+/* beige plastic set */
+#tv { position: relative; margin: 0 auto; width: min(100%, calc((100dvh - 134px) * 4 / 3)); min-width: min(100%, 320px); aspect-ratio: 4 / 3;
+  background: #0c0c0a; border: 14px solid; border-color: #d8ccac #b0a484 #988c6c #c8bc9c; outline: 3px solid #58503c; box-shadow: inset 0 0 0 4px #282418, 10px 10px 0 #0006; overflow: hidden; }
+#tv:fullscreen { border: 0; outline: 0; box-shadow: none; display: grid; place-items: center; aspect-ratio: auto; }
+canvas#screen { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 14px / 12px; }
+#tv:fullscreen canvas#screen { width: min(100vw, 133.333vh); height: auto; aspect-ratio: 4 / 3; border-radius: 0; }
+nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 7px; }
+#channels { margin-top: 12px; }
+button { display: inline-grid; place-items: center; min-height: 32px; padding: 5px 8px; background: #c8bc9c; border: 3px solid; border-color: #f0e8d0 #706448 #706448 #f0e8d0; border-radius: 0; cursor: pointer; }
+button canvas { image-rendering: pixelated; max-width: 100%; }
+button:hover { background: #dcd0b0; }
+button:active, button[aria-pressed=true] { background: #e09030; border-color: #704010 #f8c878 #f8c878 #704010; }
+button:focus-visible, input:focus-visible { outline: 3px solid #f8f800; outline-offset: 1px; }
+#controls button { background: #a09880; border-color: #d0c8b0 #504838 #504838 #d0c8b0; }
+#controls button:hover { background: #b4ac94; }
+#tuner { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: min(94%, 520px); max-height: 94%; overflow: auto; padding: 16px; background: #202c78; border: 4px solid; border-color: #a8a8b8 #404050 #404050 #a8a8b8; box-shadow: 8px 8px 0 #000; }
+#tuner canvas { display: block; max-width: 100%; }
+#search { display: flex; gap: 6px; margin: 14px 0 10px; }
+#q { flex: 1; min-width: 0; padding: 8px 10px; background: #000; color: #48e048; border: 3px solid; border-color: #404050 #a8a8b8 #a8a8b8 #404050; border-radius: 0; font: bold 18px 'Courier New', monospace; text-transform: uppercase; }
+#results { display: grid; gap: 4px; margin: 10px 0; }
+#results button { justify-items: start; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+/* inside GTP's weather page (js/embed.js): just the picture */
+.embed, .embed body { background: #000; }
+.embed body { padding: 0; overflow: hidden; }
+.embed nav, .embed #tuner { display: none; }
+.embed #tv { width: 100vw; height: 100vh; min-width: 0; aspect-ratio: auto; border: 0; outline: 0; box-shadow: none; display: grid; place-items: center; }
+.embed canvas#screen { width: min(100vw, 133.333vh); height: auto; aspect-ratio: 4 / 3; border-radius: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

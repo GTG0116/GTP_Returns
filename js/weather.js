@@ -1,6 +1,6 @@
 // Weather Channel page (weather.html), unlocked with a code that has `page: "weather"` in js/config.js.
 // Free services, no keys: National Weather Service (US conditions + forecast), Open-Meteo (place search, forecast elsewhere), BigDataCloud (place name for a GPS position),
-// RainViewer (radar). The WeatherStar 4000+ is our own copy in weatherstar/ (US); other countries embed ws4kp-international.
+// NOAA MRMS (US radar, js/radar.js), RainViewer (radar elsewhere). The retro channel is our own GTP WXCAST in wxcast/ (US); other countries embed ws4kp-international.
 (function () {
   const $ = id => document.getElementById(id), esc = GTP.esc;
   const KEY = "gtp-weather", REFRESH_MS = 10 * 60000;
@@ -127,55 +127,57 @@
   $("wx-tabs").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b && b.dataset.v !== st.view) { st.view = b.dataset.v; store(); show(); } });
   $("wx-open-settings").addEventListener("click", () => document.querySelector(".gear").click());
 
-  // ---------- WeatherStar 4000 ----------
-  // Ours runs in a frame on this same site, shown bare ("kiosk" mode). Its own buttons still exist there, just hidden, so ours press them.
-  let starUrl = "", resting = false;
-  const inStar = id => { try { const f = $("wx-frame").firstChild; return f && f.contentDocument.getElementById(id); } catch (e) { return null; } };   // null for the international one
-  const press = id => { const b = inStar(id); if (b) b.click(); };
-  const starPlays = () => { const b = inStar("NavigatePlay"); return !!b && b.title === "Pause"; };
-  const starMusic = () => { const b = inStar("ToggleMedia"); return !!b && b.getAttribute("aria-pressed") === "true"; };
+  // ---------- retro channel (GTP WXCAST) ----------
+  // Ours runs in a frame on this same site and is driven through its window.WX (wxcast/js/embed.js).
+  let starUrl = "", resting = false, uncovered = "";   // uncovered = a place the National Weather Service turned out not to cover
+  const here = () => st.loc.lat + "," + st.loc.lon;
+  const starUS = () => isUS() && uncovered !== here();
+  const wxc = () => { try { return $("wx-frame").firstChild.contentWindow.WX || null; } catch (e) { return null; } };   // null while loading and for the international one
   function stopStar() { $("wx-frame").replaceChildren(); starUrl = ""; resting = false; }
   function restStar() {   // off screen: silent and paused, but still loaded so coming back is instant
-    if (!isUS()) { stopStar(); return; }
-    if (!inStar("NavigatePlay")) { stopStar(); return; }   // still loading
-    if (starMusic()) press("ToggleMedia");
-    resting = starPlays(); if (resting) press("NavigatePlay");
+    const w = wxc(); if (!w || !w.onchange) { stopStar(); return; }
+    if (w.musicOn) w.music();
+    if (!w.paused) { resting = true; w.pause(); }
   }
   function starButtons() {
-    $("wx-play").textContent = starPlays() ? "⏸" : "▶"; $("wx-play").setAttribute("aria-label", starPlays() ? "Pause" : "Play");
-    $("wx-music").textContent = starMusic() ? "🔇 MUSIC OFF" : "🎵 MUSIC ON";
+    const w = wxc(); if (!w) return;
+    $("wx-play").textContent = w.paused ? "▶" : "⏸"; $("wx-play").setAttribute("aria-label", w.paused ? "Play" : "Pause");
+    $("wx-music").textContent = w.musicOn ? "🔇 MUSIC OFF" : "🎵 MUSIC ON";
+    $("wx-track").title = "Now: " + w.track; $("wx-track").style.display = w.musicOn ? "" : "none";
+    $("wx-crt").textContent = w.crtOn ? "📺 CRT LINES OFF" : "📺 CRT LINES ON";
+    const list = w.channels(), box = $("wx-channels");
+    if (box.children.length !== list.length) box.innerHTML = list.map((c, i) => `<button data-c="${i}">${esc(c.label)}</button>`).join("");
+    list.forEach((c, i) => { box.children[i].classList.toggle("on", c.on); box.children[i].setAttribute("aria-pressed", c.on); });
   }
   function startStar() {
-    const us = isUS(), l = st.loc, small = innerWidth < 600;
-    const place = { latLonQuery: l.name, latLon: JSON.stringify({ lat: l.lat, lon: l.lon }) };
-    const url = us ? "weatherstar/index.html?" + new URLSearchParams({ ...place, kiosk: true, viewMode: small ? "standard" : "wide-enhanced", units: metric() ? "si" : "us", mediaPlaying: false })
-      : "https://mwood77.github.io/ws4kp-international/?" + new URLSearchParams(place);   // its kiosk mode is cut off, so it keeps its own controls
-    $("wx-star-btns").style.display = us ? "" : "none";
-    $("wx-star-note").textContent = us ? "The arrow keys and Space work too after you click the picture. On a phone, swipe to change screens."
-      : "Outside the US this uses the international WeatherStar from another site, which has fewer screens.";
-    if (url === starUrl) { if (resting) press("NavigatePlay"); resting = false; if (st.music && !starMusic()) press("ToggleMedia"); return; }
+    const us = starUS(), l = st.loc, parts = l.name.split(", ");
+    const url = us ? "wxcast/index.html?" + new URLSearchParams({ embed: 1, name: parts[0], region: l.cc !== "US" ? l.cc : parts.length > 1 ? parts[parts.length - 1] : "", lat: l.lat, lon: l.lon, units: metric() ? "C" : "F" })
+      : "https://mwood77.github.io/ws4kp-international/?" + new URLSearchParams({ latLonQuery: l.name, latLon: JSON.stringify({ lat: l.lat, lon: l.lon }) });   // its kiosk mode is cut off, so it keeps its own controls
+    $("wx-star-btns").style.display = $("wx-channels").style.display = us ? "" : "none";
+    $("wx-star-note").textContent = us ? "After you click the picture: ← → change channel, Space pauses, M is music, N is the next track, F is fullscreen. On Alerts, scroll or drag to read."
+      : "The GTP channel only covers the US, so this is the international WeatherStar from another site.";
+    if (url === starUrl) { const w = wxc(); if (w && resting) w.pause(); resting = false; if (w && st.music && !w.musicOn) w.music(); return; }
     stopStar(); starUrl = url;
-    $("wx-frame").classList.toggle("wx-tall", !us); $("wx-frame").classList.toggle("wx-43", us && small);
+    $("wx-frame").classList.toggle("wx-tall", !us);
     const f = document.createElement("iframe");
-    f.title = "WeatherStar 4000"; f.allow = "autoplay *; fullscreen *; screen-wake-lock *"; f.src = url;
+    f.title = us ? "GTP WXCAST" : "WeatherStar"; f.allow = "autoplay *; fullscreen *; screen-wake-lock *"; f.src = url;
     if (us) f.addEventListener("load", () => {
-      const play = inStar("NavigatePlay"), box = inStar("ToggleMediaContainer"); if (!play || !box) return;
-      let ready = false;
-      const update = () => {
-        starButtons();
-        if (!ready && box.classList.contains("available")) { ready = true; if (st.music) press("ToggleMedia"); }   // music was on last time
-      };
-      const seen = new MutationObserver(update);
-      seen.observe(play, { attributes: true }); seen.observe(box, { attributes: true, subtree: true });
+      const w = wxc(); if (!w) return;
+      const abroad = () => { if (starUrl === url) { uncovered = here(); show(); } };
+      if (w.outside) { abroad(); return; }
+      w.onoutside = abroad; w.onchange = starButtons;
+      ["keydown", "pointerdown"].forEach(k => f.contentWindow.addEventListener(k, w.wake));
       f.contentWindow.addEventListener("keydown", e => { if (e.key === SITE.panicKey) GTP.panic(); });   // keep the panic key working in there
-      update();
+      if (st.music) w.music();   // it was on last time
+      starButtons();
     });
     $("wx-frame").replaceChildren(f);
   }
-  $("wx-prev").addEventListener("click", () => press("NavigatePrevious"));
-  $("wx-play").addEventListener("click", () => press("NavigatePlay"));
-  $("wx-next").addEventListener("click", () => press("NavigateNext"));
-  $("wx-music").addEventListener("click", () => { press("ToggleMedia"); st.music = starMusic(); store(); });
+  ["keydown", "pointerdown"].forEach(k => document.addEventListener(k, () => { const w = wxc(); if (w) w.wake(); }));
+  const press = (id, fn) => $(id).addEventListener("click", () => { const w = wxc(); if (w) fn(w); });
+  press("wx-prev", w => w.step(-1)); press("wx-play", w => w.pause()); press("wx-next", w => w.step(1));
+  press("wx-music", w => { w.music(); st.music = w.musicOn; store(); }); press("wx-track", w => w.nextTrack()); press("wx-crt", w => w.crt());
+  $("wx-channels").addEventListener("click", e => { const b = e.target.closest("[data-c]"), w = wxc(); if (b && w) w.show(Number(b.dataset.c)); });
   $("wx-fs").addEventListener("click", () => {
     const w = $("wx-frame"), go = w.requestFullscreen || w.webkitRequestFullscreen;
     const no = () => GTP.toast("Fullscreen isn't available in this browser.");
@@ -317,12 +319,17 @@
   $("wx-now").addEventListener("click", e => { if (e.target.id === "wx-retry") { e.preventDefault(); loadWeather(); } });
   $("wx-units").addEventListener("click", () => { st.metric = !metric(); store(); loadWeather(); });
 
-  // ---------- radar (RainViewer, worldwide) ----------
+  // ---------- radar ----------
+  // In the US: NOAA MRMS with precipitation type (js/radar.js), one picture of the visible map per moment. Elsewhere, or if NOAA is down: RainViewer tiles.
   const FRAMES = 7;   // 10 minutes apart
-  const KEYS = {   // RainViewer's "Universal Blue" colors, which has a separate scale for snow (rainviewer.com/files/rainviewer_api_colors_table.csv)
+  const RAINVIEWER = {   // its "Universal Blue" colors, which has a separate scale for snow (rainviewer.com/files/rainviewer_api_colors_table.csv)
     Rain: "#cec087,#88ddee 15%,#00a3e0 30%,#005588 48%,#ffee00 50%,#ffaa00 62%,#ff4400 70%,#c10000 82%,#ff77ff",
     Snow: "#bfffff,#7fbfff 30%,#4f8fff 60%,#2f6fff 80%,#0f4fff" };
-  $("wx-legend").innerHTML = Object.entries(KEYS).map(([k, c]) => `<span><i style="background:linear-gradient(90deg,${c})"></i>${k}</span>`).join("") + "<small>Light → heavy</small>";
+  const bandsOf = c => c.map((x, i) => `${x} ${i / c.length * 100}% ${(i + 1) / c.length * 100}%`).join();
+  const MRMS = Object.fromEntries(Object.entries(GTPRadar.legend).map(([k, c]) => [k, bandsOf(c)]));
+  function legend(keys, noIce) {
+    $("wx-legend").innerHTML = Object.entries(keys).map(([k, c]) => (k === "Ice" && noIce ? "<span>Ice: unavailable right now</span>" : `<span><i style="background:linear-gradient(90deg,${c})"></i>${k}</span>`)).join("") + "<small>Light → heavy</small>";
+  }
 
   let L = null, map = null, dot = null, radarFor = "", frames = [], times = [], cur = 0, playing = null, gen = 0, listAt = 0, leafletP = null;
   function leaflet() {
@@ -343,31 +350,69 @@
     if (!map) {
       map = L.map("wx-map", { center: at, zoom: 7, minZoom: 3, maxZoom: 10, scrollWheelZoom: false });
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { className: "wx-base", attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);   // darkened in css/style.css
+      map.on("moveend", () => { clearTimeout(moved); moved = setTimeout(mapMoved, 350); });
       dot = L.circleMarker(at, { radius: 6, color: "#fff", weight: 2, fillColor: "#e11d2e", fillOpacity: 1 }).addTo(map);
     }
     map.invalidateSize();
     if (radarFor !== at.join()) { radarFor = at.join(); dot.setLatLng(at); map.setView(at, 7, { animate: false }); newList(); }
     else if (Date.now() - listAt > REFRESH_MS / 2) newList();
   }
-  function clearFrames() { gen++; frames.forEach(f => { if (f.layer) f.layer.remove(); }); frames = times.map(() => ({})); }
-  async function newList() {   // which moments the radar has
-    stopAnim(); times = []; clearFrames(); const mine = gen; listAt = Date.now();
-    $("wx-stamp").textContent = "Loading…"; note("");
+  let region = null, box = null, old = null, moved;   // region = NOAA mosaic in use, null for RainViewer; old = picture kept up while its replacement loads
+  const drop = f => { if (f && f.layer) { f.layer.remove(); if (f.url) URL.revokeObjectURL(f.url); } };
+  const dropOld = () => { drop(old); old = null; };
+  function clearFrames(keep) {
+    gen++;
+    const shown = keep && frames[cur] && frames[cur].layer ? frames[cur] : null;
+    if (shown || !keep) { dropOld(); old = shown; }
+    frames.forEach(f => { if (f !== old) drop(f); }); frames = times.map(() => ({}));
+  }
+  const usRegion = () => { const c = map.getCenter(); return isUS() ? GTPRadar.regionOf(c.lat, c.lng) || GTPRadar.regionOf(st.loc.lat, st.loc.lon) : null; };
+  function viewBox() {   // the visible map plus a margin for dragging. The radar's own detail is about 1 km, so no more pixels than zoom 7 has.
+    const s = map.getSize(), pad = s.multiplyBy(.15), k = Math.max(1, 2 ** (map.getZoom() - 7)), crs = L.CRS.EPSG3857;
+    const nw = crs.project(map.containerPointToLatLng(pad.multiplyBy(-1))), se = crs.project(map.containerPointToLatLng(s.add(pad)));
+    return { x0: nw.x, x1: se.x, y0: se.y, y1: nw.y, w: Math.max(2, Math.round(s.x * 1.3 / k)), h: Math.max(2, Math.round(s.y * 1.3 / k)), bounds: L.latLngBounds(crs.unproject(nw), crs.unproject(se)) };
+  }
+  const boxKey = b => [b.x0, b.y0, b.x1, b.y1, b.w].map(Math.round).join();
+  function mapMoved() {
+    if (!region || !times.length || !box || st.view !== "weather" || !map.getSize().x) return;
+    if (usRegion() !== region) { newList(); return; }
+    const b = viewBox(); if (boxKey(b) === boxKey(box)) return;
+    const was = playing; stopAnim(); box = b; clearFrames(true);
+    showFrame(cur); if (was) play();
+  }
+  async function newList(noNOAA) {   // which moments the radar has
+    stopAnim(); clearTimeout(moved); times = []; clearFrames(); const mine = gen; listAt = Date.now();
+    region = noNOAA ? null : usRegion(); const reg = region;
+    $("wx-stamp").textContent = "Loading…"; note(""); legend(reg ? MRMS : RAINVIEWER);
     try {
-      const d = await getJSON("https://api.rainviewer.com/public/weather-maps.json");
+      let list;
+      if (reg) list = await GTPRadar.times(reg, FRAMES);
+      else { const d = await getJSON("https://api.rainviewer.com/public/weather-maps.json"); list = d.radar.past.slice(-FRAMES).map(f => ({ t: f.time * 1000, url: d.host + f.path })); }
       if (mine !== gen) return;
-      times = d.radar.past.slice(-FRAMES).map(f => ({ t: f.time * 1000, url: d.host + f.path }));
-      if (!times.length) throw new Error("no times");
-      clearFrames(); $("wx-time").max = times.length - 1;
-      showFrame(times.length - 1);
-      note("Drag to move the map.");
+      if (!list.length) throw new Error("no times");
+      times = list; box = reg ? viewBox() : null; cur = times.length - 1;
+      clearFrames(); $("wx-time").max = cur;
+      showFrame(cur);
+      note(reg ? "Drag to move the map. NOAA doesn't report ice, so rain falling where it's 32°F or colder is shown as ice."
+        : noNOAA ? "Drag to move the map. NOAA's radar isn't responding, so this is RainViewer, which doesn't show ice." : "Drag to move the map.");
     } catch (e) {
-      if (mine === gen) { $("wx-stamp").textContent = ""; note("The radar isn't responding right now. Try again in a few minutes."); }
+      if (mine !== gen) return;
+      if (reg) { newList(true); return; }
+      $("wx-stamp").textContent = ""; note("The radar isn't responding right now. Try again in a few minutes.");
     }
   }
-  function loadFrame(i) {   // a moment's tiles are only fetched the first time it's needed
-    const fr = frames[i];
-    if (!fr.ready) fr.ready = new Promise(ok => {
+  function loadFrame(i) {   // a moment's picture is only fetched the first time it's needed
+    const fr = frames[i], mine = gen, reg = region;
+    if (!fr.ready) fr.ready = reg ? GTPRadar.frame(reg, times[i], box).then(r => {
+      if (mine !== gen) { URL.revokeObjectURL(r.url); return; }
+      fr.url = r.url; legend(MRMS, !r.ice);
+      fr.layer = L.imageOverlay(r.url, box.bounds, { opacity: i === cur ? .8 : 0, attribution: 'Radar by <a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a>' }).addTo(map);
+      if (i === cur) dropOld();
+    }).catch(() => {
+      if (mine !== gen) return;
+      if (frames.some(f => f.layer)) { fr.ready = null; if (i === cur) dropOld(); }   // one bad moment: try it again next time it's shown
+      else if (i === cur) newList(true);
+    }) : new Promise(ok => {
       fr.layer = L.tileLayer(times[i].url + "/256/{z}/{x}/{y}/2/1_1.png", { opacity: 0, maxNativeZoom: 7, attribution: 'Weather data by <a href="https://www.rainviewer.com/">RainViewer</a>' });
       fr.layer.once("load", ok); setTimeout(ok, 6000); fr.layer.addTo(map);
     });

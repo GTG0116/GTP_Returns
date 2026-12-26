@@ -692,10 +692,14 @@ canvas.snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 40;
 #wx-msg.wx-bad { color: #c62828; }
 .wx-tabs { margin-bottom: 14px; }
 .wx-tabs button { font-size: 22px; padding: 8px 20px; }
-.wx-frame { z-index: 41; box-sizing: content-box; width: min(100% - 6px, max(320px, 100vh - 210px) * 16 / 9); max-height: none; margin: 0 auto; }   /* sized so the 16:9 picture fills it */
-.wx-frame.wx-43 { aspect-ratio: 4 / 3; }
+.wx-frame { z-index: 41; box-sizing: content-box; aspect-ratio: 4 / 3; width: min(100% - 6px, max(320px, 100vh - 250px) * 4 / 3); max-height: none; margin: 0 auto; }   /* sized so the 4:3 picture fills it */
 .wx-frame.wx-tall { aspect-ratio: auto; width: calc(100% - 6px); height: 860px; }
 #wx-star { margin-bottom: 22px; }
+#wx-star-btns { flex-wrap: wrap; }
+.wx-channels { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 12px; }
+.wx-channels button { background: var(--panel); color: var(--panel-ink); border: 1px solid var(--line); border-radius: 4px; padding: 5px 12px; font-family: var(--head); font-size: 17px; cursor: pointer; }
+.wx-channels button:hover { background: var(--hover); color: var(--btn-ink); }
+.wx-channels button.on { background: var(--accent); color: var(--panel); }
 .wx-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .wx-now { display: grid; grid-template-columns: auto 1fr; gap: 20px 40px; align-items: center; }
 .wx-big { display: flex; align-items: center; gap: 16px; font-size: 20px; }
@@ -733,7 +737,7 @@ summary.wx-day:hover { background: var(--hover); color: var(--btn-ink); }
 @media (max-width: 1000px) { .wx-link .lbl { display: none; } }
 @media (max-width: 520px) { .topbar:has(.wx-link) { gap: 5px; padding: 0 6px; } .topbar:has(.wx-link) .tbtn { font-size: 14px; padding: 5px; white-space: nowrap; } .topbar:has(.wx-link) .short-name { display: none; } }
 @media (max-width: 700px) {
-  #wx-star-btns { flex-wrap: wrap; gap: 8px; } #wx-star-btns .btn { flex: 1 1 28%; padding: 9px 6px; font-size: 20px; } #wx-star-btns .btn.big { flex: 1 1 50%; }
+  #wx-star-btns { gap: 8px; } #wx-star-btns .btn { flex: 1 1 28%; padding: 9px 6px; font-size: 20px; } #wx-star-btns .btn.big { flex: 1 1 50%; }
   .wx-search { grid-template-columns: 1fr 1fr; } .wx-in { grid-column: 1 / -1; } .wx-search .btn { padding: 8px 6px; font-size: 17px; }
   .wx-tabs { display: flex; } .wx-tabs button { flex: 1; font-size: 17px; padding: 8px 6px; }
   .wx-now { grid-template-columns: 1fr; }
