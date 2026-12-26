@@ -6,6 +6,7 @@
     cloak: 0, customTitle: "", customIcon: "",
     panicSel: "d0", panicOverrides: {}, customPanics: [],
     theme: "default", customTheme: { bg: "#4a86e8", band: "#1c4587", ink: "#1d1d1d", btn: "#ffffff" },
+    wjCountry: "can",   // World Juniors theme: which team to cheer for (a key from COUNTRIES)
     themeAnim: true   // moving snow / fireworks / twinkles; off = still picture
   };
 
@@ -36,8 +37,51 @@
                 bg: "#3c78d8", band: "#1c4587", ink: "#1d1d1d", bandInk: "#ffffff", btn: "#6fa8dc", btnInk: "#1d1d1d", btnLine: "#6fa8dc", hover: "#8bbbe5", panel: "#ffffff", panelInk: "#1d1d1d", muted: "#555555", line: "#bbbbbb", accent: "#1c4587" },
     // code reward (NEWYEARS2027): midnight + gold, fireworks, skyline, party hat (css: html.theme-newyears)
     newyears: { name: "🎆 New Year's 2027 (Code Reward)", limited: true, decor: "newyears",
-                bg: "#0b0d1e", band: "#1b1447", ink: "#f4ecd2", bandInk: "#ffd970", btn: "#181b38", btnInk: "#ffe08a", btnLine: "#b8912e", hover: "#272a52", panel: "#12142b", panelInk: "#ece6d4", muted: "#a09cbd", line: "#34365e", accent: "#ffc94a" }
+                bg: "#0b0d1e", band: "#1b1447", ink: "#f4ecd2", bandInk: "#ffd970", btn: "#181b38", btnInk: "#ffe08a", btnLine: "#b8912e", hover: "#272a52", panel: "#12142b", panelInk: "#ece6d4", muted: "#a09cbd", line: "#34365e", accent: "#ffc94a" },
+    // code reward (WINTER27): snow, icy blues, mountains (css: html.theme-winter)
+    winter:   { name: "❄️ Winter 2027 (Code Reward)", limited: true, decor: "winter",
+                bg: "#2a6ca8", band: "#0f3358", ink: "#f3faff", bandInk: "#e3f4ff", btn: "#eaf6ff", btnInk: "#0f3358", btnLine: "#a9d3f0", hover: "#cfe8fa", panel: "#f5fbff", panelInk: "#12304d", muted: "#4d6b86", line: "#bcd8ec", accent: "#1f5f99" },
+    // code reward (WORLDJUNIOR27): hockey rink; band + accent come from the chosen country in COUNTRIES (css: html.theme-worldjuniors)
+    worldjuniors: { name: "🏒 World Juniors 2027 (Code Reward)", limited: true, decor: "worldjuniors",
+                bg: "#e6f1f8", band: "#c8102e", ink: "#14202b", bandInk: "#ffffff", btn: "#ffffff", btnInk: "#14202b", btnLine: "rgba(20,32,43,.35)", hover: "#dcebf5", panel: "#ffffff", panelInk: "#14202b", muted: "#52616e", line: "#bccbd6", accent: "#c8102e" },
+    // leaderboard themes: only while the player holds the place (see RANK_THEMES below)
+    top5:     { name: "🏅 Top 5 (Leaderboard)", decor: "top5",
+                bg: "#1d2736", band: "#33445e", ink: "#eef2f7", bandInk: "#ffffff", btn: "#28364b", btnInk: "#f1d3b3", btnLine: "#c98b54", hover: "#38496a", panel: "#222e40", panelInk: "#e8edf4", muted: "#a5b2c4", line: "#40506a", accent: "#eab07c" },
+    champion: { name: "🏆 Champion (#1 on a board)", decor: "champion",
+                bg: "#4a0d1a", band: "#7a1428", ink: "#fff3d6", bandInk: "#ffe39a", btn: "#5d1122", btnInk: "#ffe39a", btnLine: "#d9a93a", hover: "#7d1b32", panel: "#3a0a15", panelInk: "#fbeed3", muted: "#d0a9a0", line: "#74303f", accent: "#ffcf5c" },
+    grand:    { name: "👑 Grand Champion (#1 on every board)", decor: "grand",
+                bg: "#0a0a14", band: "#15132b", ink: "#f4f2ff", bandInk: "#ffffff", btn: "#17162c", btnInk: "#ffffff", btnLine: "#8f7bff", hover: "#2a2750", panel: "#100f20", panelInk: "#eceaff", muted: "#aaa6cc", line: "#37345e", accent: "#7fe9ff" }
   };
+
+  // Teams at the 2027 World Juniors (Edmonton + Red Deer). c = the three team colors: section bands, stripe, trim.
+  const COUNTRIES = {
+    can: { name: "Canada",        cheer: "GO CANADA GO!",            c: ["#c8102e", "#ffffff", "#7d0a1d"] },
+    cze: { name: "Czechia",       cheer: "ČESKO DO TOHO!",           c: ["#11457e", "#ffffff", "#d7141a"] },
+    fin: { name: "Finland",       cheer: "HYVÄ SUOMI!",              c: ["#002f6c", "#ffffff", "#5b9bd5"] },
+    ger: { name: "Germany",       cheer: "AUF GEHT'S DEUTSCHLAND!",  c: ["#1a1a1a", "#dd0000", "#ffce00"] },
+    lat: { name: "Latvia",        cheer: "LATVIJA, UZ PRIEKŠU!",     c: ["#9d2235", "#ffffff", "#5e1420"] },
+    nor: { name: "Norway",        cheer: "HEIA NORGE!",              c: ["#ba0c2f", "#ffffff", "#00205b"] },
+    svk: { name: "Slovakia",      cheer: "SLOVENSKO DO TOHO!",       c: ["#0b4ea2", "#ffffff", "#ee1c25"] },
+    swe: { name: "Sweden",        cheer: "HEJA SVERIGE!",            c: ["#00568c", "#fecc02", "#003c63"] },
+    sui: { name: "Switzerland",   cheer: "HOPP SCHWIIZ!",            c: ["#d1261a", "#ffffff", "#8c150c"] },
+    usa: { name: "United States", cheer: "LET'S GO USA!",            c: ["#0a3161", "#ffffff", "#b31942"] }
+  };
+  const country = () => (Object.prototype.hasOwnProperty.call(COUNTRIES, settings.wjCountry) ? settings.wjCountry : "can");
+  const flagUrl = k => new URL("assets/flags/" + k + ".svg", document.baseURI).href;
+
+  // ---------- leaderboard themes (borrowed, not kept) ----------
+  // The server works out the player's places on every sync (worker/api.js placesOf) and js/account.js saves them with the login.
+  // Best theme first: if someone loses their place, they drop to the next one they still have.
+  const RANK_THEMES = {
+    grand:    { need: "Be #1 on all five leaderboards at the same time", has: p => p.length === 5 && p.every(x => x === 1) },
+    champion: { need: "Be #1 on any one leaderboard",                    has: p => p.includes(1) },
+    top5:     { need: "Be in the top 5 on any leaderboard",              has: p => p.some(x => x <= 5) }
+  };
+  function places() {
+    try { const a = JSON.parse(localStorage.getItem("gtp-account") || "null"); return a && a.id && a.places ? Object.values(a.places).filter(n => n >= 1) : []; }
+    catch (e) { return []; }
+  }
+  function rankThemes() { const p = places(); return Object.keys(RANK_THEMES).filter(k => RANK_THEMES[k].has(p)); }
 
   // ---------- limited-edition themes (claimed once, kept forever) ----------
   const UNLOCK_KEY = "gtp-unlocks";
@@ -49,7 +93,12 @@
     const c = S.christmas || {}, from = parseDay(c.claimFrom), until = parseDay(c.claimUntil), now = new Date();
     return { from, until, open: (!from || now >= from) && (!until || now < until), over: !!until && now >= until };
   }
-  function themeAllowed(k) { return !!THEMES[k] && (!THEMES[k].limited || hasUnlock(k)); }
+  function themeAllowed(k) { return !!THEMES[k] && (!THEMES[k].limited || hasUnlock(k)) && (!RANK_THEMES[k] || rankThemes().includes(k)); }
+  function activeTheme() {   // what actually shows: the saved pick, unless it's locked right now (the pick is kept in case it unlocks again)
+    const k = settings.theme;
+    if (k === "custom" || themeAllowed(k)) return k;
+    return (RANK_THEMES[k] && rankThemes()[0]) || "default";
+  }
   function hexRgb(h) { h = h.replace("#", ""); if (h.length === 3) h = h.split("").map(c => c + c).join(""); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
   function lum(h) { const [r, g, b] = hexRgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; }
   function onColor(h) { return lum(h) > .45 ? "#1d1d1d" : "#ffffff"; }
@@ -64,19 +113,27 @@
       panel, panelInk, muted: mix(panelInk, panel, .4), line: mix(panelInk, panel, .7), accent };
   }
   function applyTheme() {
-    const t = settings.theme === "custom" ? customTheme(settings.customTheme) : (themeAllowed(settings.theme) ? THEMES[settings.theme] : THEMES.default);
+    const key = activeTheme(), ck = country(), c = COUNTRIES[ck], wj = key === "worldjuniors";
+    const t = key === "custom" ? customTheme(settings.customTheme) : wj ? Object.assign({}, THEMES[key], { band: c.c[0], accent: c.c[0] }) : THEMES[key];
     const r = document.documentElement.style;
     const map = { light: t.bg, dark: t.band, ink: t.ink, "band-ink": t.bandInk, btn: t.btn, "btn-ink": t.btnInk, "btn-line": t.btnLine,
       hover: t.hover, panel: t.panel, "panel-ink": t.panelInk, muted: t.muted, line: t.line, accent: t.accent };
     for (const k in map) r.setProperty("--" + k, map[k]);
-    const xmas = t.decor === "christmas";
-    document.documentElement.classList.toggle("theme-christmas", xmas);   // trees, lights, snow caps (css/style.css)
-    document.documentElement.classList.toggle("theme-legacy", t.decor === "legacy");   // old hero color + old fullscreen button
-    document.documentElement.classList.toggle("theme-newyears", t.decor === "newyears");   // skyline, gold streamer, party hat
+    if (wj) {   // the chosen team's flag, colors and cheer
+      r.setProperty("--wj1", c.c[0]); r.setProperty("--wj2", c.c[1]); r.setProperty("--wj3", c.c[2]);
+      r.setProperty("--wjflag", `url("${flagUrl(ck)}")`); r.setProperty("--wjcheer", JSON.stringify(c.cheer));
+    }
+    // each decorated theme has its own block in css/style.css: html.theme-<decor>
+    for (const k in THEMES) if (THEMES[k].decor) document.documentElement.classList.toggle("theme-" + THEMES[k].decor, THEMES[k].decor === t.decor);
     // Uses our own setting, not prefers-reduced-motion: low-end PCs often have system animations turned off
     // just for speed, which used to freeze the snow and fireworks on their first frame.
     document.documentElement.classList.toggle("no-theme-anim", !settings.themeAnim);
-    setSnow(xmas);
+    setSnow(({
+      christmas: { id: "snow" }, winter: { id: "snow" },
+      champion: { id: "gold", colors: ["#ffd45e", "#fff0b8", "#d9a93a"], n: .3 },
+      grand: { id: "prism", colors: ["#7fe9ff", "#ff8ae2", "#ffe27a", "#9dffb0", "#ffffff"], n: .45 },
+      worldjuniors: { id: "wj-" + ck, colors: c.c, n: .25 }
+    })[t.decor]);
     setFireworks(t.decor === "newyears");
   }
 
@@ -145,26 +202,32 @@
     fw = { stop() { cancelAnimationFrame(raf); removeEventListener("resize", onResize); cv.remove(); } };
   }
 
-  // ---------- falling snow (Christmas theme) ----------
+  // ---------- falling snow (Christmas, Winter) and confetti (Champion, Grand Champion, World Juniors) ----------
   let snow = null;
-  function setSnow(on) {
+  function setSnow(o) {   // { id, colors, n }: colors makes it confetti instead of snow, n = how much compared to snow
     if (!document.body) return;                 // still in <head>: DOMContentLoaded calls applyTheme() again
-    if (!on) { if (snow) { snow.stop(); snow = null; } return; }
-    if (snow) return;
+    if (snow && (!o || snow.id !== o.id)) { snow.stop(); snow = null; }
+    if (!o || snow) return;
     const cv = document.createElement("canvas"); cv.className = "snow"; cv.setAttribute("aria-hidden", "true");
     document.body.appendChild(cv);
     const ctx = cv.getContext("2d"), frozen = !settings.themeAnim;
     let W = 0, H = 0, flakes = [], raf = 0, lt = 0;
     const mk = anyY => ({ x: Math.random() * W, y: anyY ? Math.random() * H : -6, r: .8 + Math.random() * 2.6,
-      vy: .35 + Math.random() * .9, ph: Math.random() * 6.28, sw: .3 + Math.random() * .8, o: .45 + Math.random() * .5 });
+      vy: .35 + Math.random() * .9, ph: Math.random() * 6.28, sw: .3 + Math.random() * .8, o: .45 + Math.random() * .5,
+      c: o.colors ? o.colors[Math.floor(Math.random() * o.colors.length)] : "#fff" });
     function draw() {
-      ctx.clearRect(0, 0, W, H); ctx.fillStyle = "#fff";
-      for (const f of flakes) { ctx.globalAlpha = f.o; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill(); }
+      ctx.clearRect(0, 0, W, H);
+      for (const f of flakes) {
+        ctx.globalAlpha = f.o; ctx.fillStyle = f.c;
+        if (o.colors) {   // a little rectangle that tumbles as it falls
+          ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.ph); ctx.scale(1, .25 + .75 * Math.abs(Math.cos(f.ph * 2.3))); ctx.fillRect(-f.r - 1, -f.r * .7, f.r * 2 + 2, f.r * 1.4); ctx.restore();
+        } else { ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill(); }
+      }
     }
     function size() {
       const d = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
       cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
-      const n = Math.round(Math.min(150, W * H / 9000));
+      const n = Math.round(Math.min(150, W * H / 9000) * (o.n || 1));
       while (flakes.length < n) flakes.push(mk(true)); flakes.length = n;
       draw();
     }
@@ -179,7 +242,7 @@
     }
     addEventListener("resize", size); size();
     if (!frozen) raf = requestAnimationFrame(step);   // animations off: snow stays still
-    snow = { stop() { cancelAnimationFrame(raf); removeEventListener("resize", size); cv.remove(); } };
+    snow = { id: o.id, stop() { cancelAnimationFrame(raf); removeEventListener("resize", size); cv.remove(); } };
   }
   applyTheme(); // runs in <head>, before the page paints, so there's no flash of the default colors
 
@@ -341,10 +404,10 @@
   window.addEventListener("storage", e => {
     if (e.key === FAV_KEY) syncFavUI();
     if (e.key === REC_KEY) document.dispatchEvent(new CustomEvent("gtp:recent"));
-    if (e.key === UNLOCK_KEY) { applyTheme(); syncXmasUI(); }
+    if (e.key === UNLOCK_KEY || e.key === "gtp-account") { applyTheme(); syncThemeUI(); }
   });
   // js/account.js calls this after logging in/out or syncing changes the saved favorites, unlocks and recents
-  function refreshSaved() { applyTheme(); syncXmasUI(); syncFavUI(); document.dispatchEvent(new CustomEvent("gtp:recent")); }
+  function refreshSaved() { applyTheme(); syncThemeUI(); syncFavUI(); document.dispatchEvent(new CustomEvent("gtp:recent")); }
 
   // ---------- panels ----------
   function buildPanels() {
@@ -361,8 +424,6 @@
     });
     const cloakOpts = groups.map(g => g.name ? `<optgroup label="${esc(g.name)}">${g.items.join("")}</optgroup>` : g.items.join("")).join("")
       + `<option value="custom">Custom…</option>`;
-    const themeOpts = () => Object.entries(THEMES).filter(([k]) => themeAllowed(k))
-      .map(([k, t]) => `<option value="${k}">${t.name}</option>`).join("") + `<option value="custom">Custom…</option>`;
 
     const wrap = document.createElement("div");
     wrap.innerHTML = `
@@ -383,7 +444,13 @@
       <div id="account-box"></div>
 
       <h4>Color scheme</h4>
-      <select id="theme-sel" aria-label="Color scheme">${themeOpts()}</select>
+      <select id="theme-sel" aria-label="Color scheme"></select>
+      <div id="wj-box" style="display:none">
+        <label id="wj-label">🏒 Which team are you cheering for?</label>
+        <div class="wj-pick" role="group" aria-labelledby="wj-label">${Object.entries(COUNTRIES).map(([k, x]) =>
+          `<button type="button" data-wj="${k}" aria-pressed="false"><img src="assets/flags/${k}.svg" alt="">${x.name}</button>`).join("")}</div>
+      </div>
+      <div class="note">Some themes are earned on the <a href="leaderboard.html#rewards">leaderboard</a>. They only work while you hold your place.</div>
       <div class="xmas-banner" id="xmas-banner" style="display:none">
         <b>🎄 LIMITED EDITION</b> The Christmas theme can only be claimed until <span data-xmas-last></span>. Claim it and it's yours forever.
         <button class="btn" id="xmas-claim-btn">🎁 CLAIM CHRISTMAS THEME</button>
@@ -403,7 +470,7 @@
         <label>Buttons <input type="color" data-c="btn"></label>
       </div>
 
-      <label class="acc-check"><input type="checkbox" id="theme-anim"><span>Theme animations<small>Moving snow, fireworks and twinkling lights. Turn off if the site feels slow or you prefer less motion.</small></span></label>
+      <label class="acc-check"><input type="checkbox" id="theme-anim"><span>Theme animations<small>Moving snow, confetti, fireworks and twinkling lights. Turn off if the site feels slow or you prefer less motion.</small></span></label>
 
       <h4>Achievements</h4>
       <div class="note">Earn achievements by playing games, spending time here, and trying things out.</div>
@@ -491,7 +558,6 @@
 
     // theme
     const ts = $("theme-sel"), tc = $("theme-custom");
-    ts.value = settings.theme;
     tc.querySelectorAll("input").forEach(inp => { inp.value = settings.customTheme[inp.dataset.c]; });
     const updTheme = () => {
       settings.theme = ts.value;
@@ -506,18 +572,21 @@
         settings.customTheme = { bg: t.bg, band: t.band, ink: t.ink, btn: t.btn };
         tc.querySelectorAll("input").forEach(inp => { inp.value = settings.customTheme[inp.dataset.c]; });
       }
-      updTheme();
+      updTheme(); syncThemeUI();
+    });
+    $("wj-box").addEventListener("click", e => {
+      const b = e.target.closest("[data-wj]"); if (!b) return;
+      settings.wjCountry = b.dataset.wj; save(settings); applyTheme(); syncThemeUI();
     });
     tc.querySelectorAll("input").forEach(inp => inp.addEventListener("input", updTheme));
     tc.style.display = settings.theme === "custom" ? "grid" : "none";
-    if (ts.value !== settings.theme) ts.value = "default";   // e.g. a limited theme that isn't claimed in this browser
     const ta = $("theme-anim");
     ta.checked = settings.themeAnim;
     ta.addEventListener("change", () => {
       settings.themeAnim = ta.checked; save(settings);
-      setSnow(false); setFireworks(false); applyTheme();   // rebuild the canvas in the new mode
+      setSnow(null); setFireworks(false); applyTheme();   // rebuild the canvas in the new mode
     });
-    syncXmasUI();
+    syncThemeUI();
     $("xmas-claim-btn").addEventListener("click", claimXmas);
 
     // redeem codes
@@ -612,24 +681,39 @@
     const ms = Math.max(0, w.until - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4);
     return d ? `${d} day${d === 1 ? "" : "s"}, ${h} hour${h === 1 ? "" : "s"}` : h ? `${h} hour${h === 1 ? "" : "s"}, ${m} min` : `${m} min`;
   }
-  function syncXmasUI() {
+  function syncThemeUI() {
     const w = xmasWindow(), canClaim = w.open && !hasUnlock("christmas");
     const b = document.getElementById("xmas-banner"); if (b) b.style.display = canClaim ? "" : "none";
     document.querySelectorAll("[data-xmas-last]").forEach(e => e.textContent = lastDay(w) || "the holidays are over");
     const ts = document.getElementById("theme-sel");
     if (ts) {
-      const keep = settings.theme;
       ts.innerHTML = Object.entries(THEMES).filter(([k]) => themeAllowed(k))
         .map(([k, t]) => `<option value="${k}">${t.name}</option>`).join("") + `<option value="custom">Custom…</option>`;
-      ts.value = keep; if (ts.value !== keep) ts.value = "default";
+      ts.value = activeTheme();
+      document.getElementById("wj-box").style.display = activeTheme() === "worldjuniors" ? "" : "none";
+      document.querySelectorAll("[data-wj]").forEach(b => b.setAttribute("aria-pressed", b.dataset.wj === country()));
+      document.getElementById("theme-custom").style.display = activeTheme() === "custom" ? "grid" : "none";
     }
+  }
+  const plainName = k => THEMES[k].name.replace(/^[^A-Za-z]+/, "").replace(/\s*\(.*\)$/, "");   // "🔑 Legacy (Code Reward)" → "Legacy"
+  function useTheme(k) {   // leaderboard.html: switch to a leaderboard theme
+    if (!themeAllowed(k)) return false;
+    settings.theme = k; save(settings); applyTheme(); syncThemeUI(); track("theme", k);
+    return true;
+  }
+  function rankNews(had) {   // js/account.js, after a sync: say so if the player gained or lost a leaderboard theme
+    const now = rankThemes(), gained = now.find(k => !had.includes(k));   // best one first
+    if (gained) toast(`${gained === "top5" ? "🏅 You're in the top 5!" : gained === "champion" ? "🏆 You're #1 on a leaderboard!" : "👑 You're #1 on every leaderboard!"} The ${plainName(gained)} theme is unlocked in ⚙ Settings while you hold your place.`);
+    else if (had.includes(settings.theme) && !now.includes(settings.theme)) toast(`You lost your leaderboard place, so the ${plainName(settings.theme)} theme is locked until you win it back.`);
+    else return false;
+    return true;
   }
   function claimXmas() {
     if (!hasUnlock("christmas")) {
       if (!xmasWindow().open) { toast("Sorry — the Christmas theme can't be claimed anymore."); return; }
       addUnlock("christmas");
     }
-    settings.theme = "christmas"; save(settings); applyTheme(); syncXmasUI();
+    settings.theme = "christmas"; save(settings); applyTheme(); syncThemeUI();
     const m = document.querySelector(".xmas-modal"); if (m) m.remove();
     toast("🎄 Christmas theme claimed! It's yours forever — switch themes anytime in ⚙ Settings.");
     track("claim", "christmas"); track("theme", "christmas");
@@ -642,13 +726,13 @@
     const key = Object.keys(codes).find(k => k.replace(/\s+/g, "").toUpperCase() === code);
     const reward = key && codes[key];
     if (!reward || !THEMES[reward.theme]) return { ok: false, msg: "That code isn't valid. Check the spelling and try again." };
-    const k = reward.theme, name = THEMES[k].name.replace(/^\W+\s*/, "").replace(/\s*\(.*\)$/, "");   // "🔑 Legacy (Code Reward)" → "Legacy"
+    const k = reward.theme, name = plainName(k);
     const had = hasUnlock(k);
     addUnlock(k); addUnlock("code:" + code);
-    settings.theme = k; save(settings); applyTheme(); syncXmasUI();
+    settings.theme = k; save(settings); applyTheme(); syncThemeUI();
     track("claim", k); track("theme", k);
     return { ok: true, msg: had ? `Already redeemed — switched back to the ${name} theme.`
-                                : `Code redeemed! The ${name} theme is now yours forever. Switch anytime in Color scheme.` };
+                                : `Code redeemed! The ${name} theme is now yours forever. ${k === "worldjuniors" ? "Pick your team above." : "Switch anytime in Color scheme."}` };
   }
 
   function xmasPopup() {
@@ -709,5 +793,5 @@
 
   window.GTP = { openBlank, panic, toast, tileHTML, inBlank, applyCloak, esc, grad,
     favs, isFav, toggleFav, recent, addRecent, clearRecent, byIds, syncFavUI,
-    THEMES, unlocks, hasUnlock, refreshSaved, xmasWindow, claimXmas, redeemCode };
+    THEMES, RANK_THEMES, rankThemes, rankNews, activeTheme, useTheme, unlocks, hasUnlock, refreshSaved, xmasWindow, claimXmas, redeemCode };
 })();

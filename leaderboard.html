@@ -32,6 +32,11 @@
       <p class="sp-note" id="lb-note"></p>
       <div id="lb" aria-live="polite"></div>
     </section>
+    <section class="spanel" id="rewards">
+      <h2>LEADERBOARD THEMES</h2>
+      <p class="sp-note">Win a place on the boards above and you unlock its theme. You can only use it while you hold that place, and ties count for everyone tied.</p>
+      <div class="rwd-list" id="rwd"></div>
+    </section>
     <p class="stats-foot">Everyone gets a random name, so usernames are never shown. Only players with an account are ranked.</p>
   </main>
 
@@ -65,6 +70,17 @@
       const b = e.target.closest("button"); if (!b) return;
       board = b.dataset.b; $("board-seg").querySelectorAll("button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); load();
     });
+    function rewards() {
+      const mine = GTP.rankThemes(), on = GTP.activeTheme();
+      $("rwd").innerHTML = Object.entries(GTP.RANK_THEMES).map(([k, x]) => `<div class="rwd rwd-${k}${mine.includes(k) ? "" : " locked"}">
+        <b>${esc(GTP.THEMES[k].name.replace(/\s*\(.*\)$/, ""))}</b><span>${esc(x.need)}</span>
+        <button class="btn" data-use="${k}"${mine.includes(k) && on !== k ? "" : " disabled"}>${on === k ? "IN USE" : mine.includes(k) ? "USE THEME" : "🔒 LOCKED"}</button></div>`).join("");
+    }
+    $("rwd").addEventListener("click", e => { const b = e.target.closest("[data-use]"); if (b) { GTP.useTheme(b.dataset.use); rewards(); } });
+    rewards();
+    document.addEventListener("gtp:places", rewards);
+    document.addEventListener("gtp:account", rewards);
+    document.addEventListener("change", e => { if (e.target.id === "theme-sel") rewards(); });
     document.addEventListener("DOMContentLoaded", load);
     document.addEventListener("gtp:account", load);   // logged in or out
   </script>

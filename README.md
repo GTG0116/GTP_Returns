@@ -82,7 +82,13 @@ Don't change the `gtp-accounts-v1` text or the `600000` in `js/account.js`, on a
   `NEWYEARS2027` → **New Year's 2027** theme (midnight navy + gold, fireworks bursting across the page, a city skyline with lit
   windows along the bottom of the home header, gold glitter section edges with twinkling sparkles, a shimmering streamer under the
   top bar and a party hat on the logo). Redeeming it also unlocks the "Happy New Year!" achievement; "Fresh Start" is for visiting on Jan 1.
+  `WINTER27` → **Winter 2027** theme (icy blues, falling snow, mountains, icicles, a knit hat on the logo).
+  `WORLDJUNIOR27` → **World Juniors 2027** theme (a hockey rink with nets, boards and jersey stripes). Once it's on, Settings shows a flag picker for the 10 teams
+  in the tournament; the flag, team colors, confetti and cheer change with it. Teams are `COUNTRIES` in `js/common.js`, flags are in `assets/flags/`.
   Codes are visible to anyone who reads the site's source.
+- **Leaderboard themes**: **Top 5** (top 5 on any board), **Champion** (#1 on any board) and **Grand Champion** (#1 on all five boards at the same time).
+  They only work while the player holds the place. The server checks on every sync (`placesOf` in `worker/api.js`), and someone who drops falls back to the best
+  leaderboard theme they still have. A lost place can take a few minutes to show. Players tied for a place all get it. The rules are `RANK_THEMES` in `js/common.js`.
 - **Theme animations** (⚙ Settings → Color scheme): on by default, even when the device has system animations turned off. Off shows a still picture instead.
 - **Accounts** (⚙ Settings → Account): username + password, no email. Stats, achievements, favorites, claimed themes and redeemed codes sync across devices and add up
   instead of overwriting each other. Syncs on page load, every 3 minutes, and when the tab is hidden or closed. Saves inside games, tab cloak, panic links and the
@@ -90,7 +96,7 @@ Don't change the `gtp-accounts-v1` text or the `600000` in `js/account.js`, on a
 - **Leaderboard** (`leaderboard.html`): top 50 players with accounts by play time, games played, different games, achievements or best streak, plus your own
   place. Each player gets a permanent random name like "Speedy Turquoise Otter"; usernames are never shown or sent to other players. Your row says YOU, and
   ⚙ Settings → Account shows your name. The word lists are in `worker/names.js`; keep new words harmless in any combination.
-  Stats are reported by the player's browser, so they can be faked. Impossible totals are left off the board, but don't give out prizes based on it.
+  Stats are reported by the player's browser, so they can be faked. Impossible totals are left off the board, so keep rewards to fun things like the leaderboard themes, not real prizes.
 - **Stats & achievements** (`stats.html`, logic in `js/stats.js`, saved in this browser, plus the player's account if logged in): total play time, time on site, games played, different games tried, most played (by plays or time),
   streaks, longest sitting, play time per category, the achievements you're closest to, and every achievement with progress bars.
   Time ladders start at 10 minutes and double each tier (10m, 20m, 40m, 1h 20m…) for both play time and time on site. Others cover games played, trying games, favorites,

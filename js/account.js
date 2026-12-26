@@ -68,22 +68,24 @@
   function apply(res, sentFavs) {
     const a = account();
     if (!a || a.id !== res.id || res.epoch < a.epoch) return;   // logged out, switched account, or an outdated answer
-    const wiped = res.epoch !== a.epoch;                        // stats were reset: drop what we had
+    const had = GTP.rankThemes(), wiped = res.epoch !== a.epoch;                        // stats were reset: drop what we had
     const now = get(FAVS, []), added = now.filter(x => !sentFavs.includes(x)), gone = sentFavs.filter(x => !now.includes(x));
     put(FAVS, added.concat(res.favs.filter(x => !added.includes(x) && !gone.includes(x))));
     put(UNL, mapWith(GTP.unlocks(), res.others.unlocks, Math.min));
     const stats = combine(wiped ? {} : subtract(GTPStats.load(), a.others), res.others);
-    put(ACC, Object.assign(a, { epoch: res.epoch, others: res.others, favBase: res.favs, alias: res.alias || a.alias, last: Date.now() }));
+    put(ACC, Object.assign(a, { epoch: res.epoch, others: res.others, favBase: res.favs, alias: res.alias || a.alias, places: res.places || (wiped ? {} : a.places), last: Date.now() }));
     GTPStats.replace(stats, wiped);
     GTP.refreshSaved();
     render();
+    document.dispatchEvent(new CustomEvent("gtp:places"));
+    return GTP.rankNews(had);   // true if it told the player about a leaderboard theme
   }
   function locked(fn) { return navigator.locks ? navigator.locks.request("gtp-sync", fn) : fn(); }   // one tab at a time
   async function syncNow(leaving) {
     const a = account(); if (!a) return;
     put(ACC, Object.assign(a, { last: Date.now() }));
     const { favs, body } = request(a);
-    try { apply(await api("sync", body, leaving), favs); }
+    try { return apply(await api("sync", body, leaving), favs); }
     catch (e) {
       const cur = account();
       if ((e.status === 401 || e.status === 409) && cur && cur.id === a.id) { leaveLocal(); GTP.toast("You were logged out. Log in again in ⚙ Settings."); }
@@ -215,7 +217,7 @@
     else if (act === "login" || act === "signup" || act === "recover") show(act);
     else if (act === "copy") navigator.clipboard.writeText(code).then(() => GTP.toast("Recovery code copied."), () => GTP.toast("Couldn't copy. Write the code down instead."));
     else if (act === "saved") { code = ""; show("login"); }
-    else if (act === "sync") during(async () => { await locked(() => syncNow()); GTP.toast("Synced."); });
+    else if (act === "sync") during(async () => { if (!await locked(() => syncNow())) GTP.toast("Synced."); });
     else if (act === "logout") during(() => locked(async () => { await syncNow(); await api("logout"); leaveLocal(); show("login"); GTP.toast("Logged out."); }));
   });
 

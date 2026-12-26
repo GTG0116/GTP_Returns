@@ -20,7 +20,9 @@ window.SITE = {
   // "theme" (a key from THEMES in js/common.js). Note: anyone who reads this file's source can see these codes.
   codes: {
     LEGACY27: { theme: "legacy" },
-    NEWYEARS2027: { theme: "newyears" }
+    NEWYEARS2027: { theme: "newyears" },
+    WINTER27: { theme: "winter" },
+    WORLDJUNIOR27: { theme: "worldjuniors" }   // players pick a country in Settings (COUNTRIES in js/common.js)
   },
 
   // The single PANIC button (and the ` key) goes to one of these — pick which one in Settings.

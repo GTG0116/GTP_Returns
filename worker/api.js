@@ -162,6 +162,7 @@ async function startSession(db, request, userId, extra) {
 // ---------- leaderboard ----------
 // One row of totals per player, refreshed on every sync. Players are only ever shown by a random name (worker/names.js), never by username.
 const BOARDS = ["time", "plays", "games", "achievements", "streak"], TOP = 50, CACHE_MS = 30000;
+const REWARD_PLACES = 5, RANK_CACHE_MS = 120000;   // places that earn a leaderboard theme (RANK_THEMES in js/common.js); every sync checks them, so cache for longer
 const STATS_BEGAN = Date.UTC(2026, 11, 18);   // GTP had no stats before this day
 const boardCache = new Map();                 // board -> { t, rows }; saves re-reading the table for every visitor
 
@@ -182,8 +183,25 @@ function scoresOf(total) {   // in BOARDS order
     || total.launches > 200 + total.siteMs / 1000 || s[2] > total.launches || s[3] > 150;
   return fake ? s.map(() => 0) : s;
 }
-async function saveScores(db, userId, total) {   // returns the player's random name, picking one the first time
-  const s = scoresOf(total);
+async function topRows(db, board, maxAge) {   // board must come from BOARDS: it goes straight into the SQL
+  let c = boardCache.get(board);
+  if (!c || Date.now() - c.t > maxAge) {
+    const r = await db.prepare(`SELECT user_id, alias, ${board} AS value FROM scores WHERE ${board} > 0 ORDER BY ${board} DESC, alias LIMIT ${TOP}`).all();
+    c = { t: Date.now(), rows: r.results };
+    c.rows.forEach((x, i) => { x.rank = i && c.rows[i - 1].value === x.value ? c.rows[i - 1].rank : i + 1; });   // ties share a place
+    boardCache.set(board, c);
+  }
+  return c.rows;
+}
+async function placesOf(db, userId, s) {   // { board: place } for the boards where this player is in the top 5 right now
+  const lists = await Promise.all(BOARDS.map(b => topRows(db, b, RANK_CACHE_MS))), out = {};
+  BOARDS.forEach((b, i) => {   // compares the fresh score with everyone else's, so a cached list can't hold a player back
+    const place = 1 + lists[i].filter(x => x.user_id !== userId && x.value > s[i]).length;
+    if (s[i] > 0 && place <= REWARD_PLACES) out[b] = place;
+  });
+  return out;
+}
+async function saveScores(db, userId, s) {   // returns the player's random name, picking one the first time
   const row = await db.prepare("UPDATE scores SET time = ?, plays = ?, games = ?, achievements = ?, streak = ? WHERE user_id = ? RETURNING alias").bind(...s, userId).first();
   if (row) return row.alias;
   for (let i = 0; i < 10; i++) {   // OR IGNORE: skips a name that's taken, then tries another
@@ -252,22 +270,17 @@ const actions = {
     }
     if (work.length) await db.batch(work);
     const snap = await snapshot(db, s.user_id, s.bucket_id);
-    snap.alias = await saveScores(db, s.user_id, merge([snap.others, body.epoch === snap.epoch ? body.data : null]));
+    const scores = scoresOf(merge([snap.others, body.epoch === snap.epoch ? body.data : null]));
+    snap.alias = await saveScores(db, s.user_id, scores);
+    snap.places = await placesOf(db, s.user_id, scores);
     return reply(snap, 200, cookie);
   },
 
   async leaderboard(db, request, body) {   // anyone can look; logged-in players also get their own place
     const board = BOARDS.includes(body.board) ? body.board : BOARDS[0];   // from the fixed list above, so safe inside the SQL
     let mine = null; try { mine = (await currentSession(db, request)).user_id; } catch (e) { if (!(e instanceof Fail)) throw e; }
-    let c = boardCache.get(board);
-    if (!c || Date.now() - c.t > CACHE_MS) {
-      const r = await db.prepare(`SELECT user_id, alias, ${board} AS value FROM scores WHERE ${board} > 0 ORDER BY ${board} DESC, alias LIMIT ${TOP}`).all();
-      c = { t: Date.now(), rows: r.results };
-      c.rows.forEach((x, i) => { x.rank = i && c.rows[i - 1].value === x.value ? c.rows[i - 1].rank : i + 1; });   // ties share a place
-      boardCache.set(board, c);
-    }
     const show = x => ({ rank: x.rank, name: x.alias, value: x.value, you: x.user_id === mine });
-    const rows = c.rows.map(show);
+    const rows = (await topRows(db, board, CACHE_MS)).map(show);
     let you = rows.find(x => x.you) || null;
     if (mine && !you) {
       const m = await db.prepare(`SELECT user_id, alias, ${board} AS value, 1 + (SELECT COUNT(*) FROM scores o WHERE o.${board} > s.${board}) AS rank
