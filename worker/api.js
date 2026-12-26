@@ -25,6 +25,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS favs (user_id TEXT NOT NULL, game_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))`,
   `CREATE TABLE IF NOT EXISTS scores (user_id TEXT PRIMARY KEY, alias TEXT NOT NULL UNIQUE, time INTEGER NOT NULL DEFAULT 0,
      plays INTEGER NOT NULL DEFAULT 0, games INTEGER NOT NULL DEFAULT 0, achievements INTEGER NOT NULL DEFAULT 0, streak INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS pace (user_id TEXT PRIMARY KEY, data TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)`
 ];
 
@@ -186,20 +187,67 @@ function scoresOf(total) {   // in BOARDS order
 async function topRows(db, board, maxAge) {   // board must come from BOARDS: it goes straight into the SQL
   let c = boardCache.get(board);
   if (!c || Date.now() - c.t > maxAge) {
-    const r = await db.prepare(`SELECT user_id, alias, ${board} AS value FROM scores WHERE ${board} > 0 ORDER BY ${board} DESC, alias LIMIT ${TOP}`).all();
+    const r = await db.prepare(`SELECT user_id, alias, time, ${board} AS value FROM scores WHERE ${board} > 0 ORDER BY ${board} DESC, time DESC, alias LIMIT ${TOP}`).all();
     c = { t: Date.now(), rows: r.results };
-    c.rows.forEach((x, i) => { x.rank = i && c.rows[i - 1].value === x.value ? c.rows[i - 1].rank : i + 1; });   // ties share a place
+    c.rows.forEach((x, i) => { x.rank = i + 1; });   // ties go to whoever has more play time
     boardCache.set(board, c);
   }
   return c.rows;
 }
-async function placesOf(db, userId, s) {   // { board: place } for the boards where this player is in the top 5 right now
+async function placesOf(db, userId, alias, s) {   // { board: place } for the boards where this player is in the top 5 right now
   const lists = await Promise.all(BOARDS.map(b => topRows(db, b, RANK_CACHE_MS))), out = {};
   BOARDS.forEach((b, i) => {   // compares the fresh score with everyone else's, so a cached list can't hold a player back
-    const place = 1 + lists[i].filter(x => x.user_id !== userId && x.value > s[i]).length;
+    const place = 1 + lists[i].filter(x => x.user_id !== userId
+      && (x.value - s[i] || x.time - s[0] || (x.alias < alias ? 1 : -1)) > 0).length;
     if (s[i] > 0 && place <= REWARD_PLACES) out[b] = place;
   });
   return out;
+}
+
+// ---------- confirming scores ----------
+// Browsers report their own totals, so editing them used to be an instant jump to #1. The boards only count growth that fits the time that
+// really passed on the server's clock since the player's last sync. The player's own stats page isn't changed by any of this.
+//   time          can't grow faster than the clock. A gap longer than BANK_MS (page closed, or not syncing) only counts for BANK_MS.
+//   plays         about one per 20 seconds on the site
+//   games         about one new game per minute on the site
+//   achievements  about one per 5 minutes on the site, with room for the quick ones at the start
+//   streak        one more per day the server really saw the player, plus one day of slack
+// Extra time and plays are dropped for good; extra games, achievements and streak days are counted later, at the normal pace.
+const BANK_MS = 10 * 6e4, PLAY_MS = 20000, GAME_MS = 6e4, ACH_MS = 5 * 6e4;
+const START = [36e5, 20, 10, 12, 2];   // the most a brand-new account can bring in from before it signed up (BOARDS order)
+
+function localDay(request, now) {   // the player's calendar day, from Cloudflare's guess at their timezone (never from the browser)
+  try { return new Intl.DateTimeFormat("en-CA", { timeZone: request.cf.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now); }
+  catch (e) { return new Date(now).toISOString().slice(0, 10); }
+}
+function count(p, said, site, day, now) {   // updates p (one player's record); said = what the browser reports, p.val = what counts
+  const grew = (k, v) => { const g = Math.max(0, v - p[k]); p[k] = Math.max(p[k], v); return g; };
+  const passed = Math.max(0, now - p.t); p.t = Math.max(p.t, now);
+  p.timeBank = Math.min(BANK_MS, p.timeBank + passed); p.siteBank = Math.min(BANK_MS, p.siteBank + passed);
+  const time = Math.min(grew("time", said[0]), p.timeBank), here = Math.min(grew("site", site), p.siteBank);
+  p.timeBank -= time; p.siteBank -= here;
+  p.playCredit += here / PLAY_MS; p.gameCredit += here / GAME_MS; p.achCredit += here / ACH_MS;
+  const plays = Math.min(grew("plays", said[1]), Math.floor(p.playCredit));
+  const games = Math.max(0, Math.min(said[2] - p.val[2], Math.floor(p.gameCredit)));
+  const ach = Math.max(0, Math.min(said[3] - p.val[3], Math.floor(p.achCredit)));
+  p.playCredit = Math.min(20, p.playCredit - plays); p.gameCredit = Math.min(8, p.gameCredit - games); p.achCredit = Math.min(10, p.achCredit - ach);   // how much can be saved up
+  if (day > p.day) { p.day = day; p.seen++; }
+  p.val = [p.val[0] + time, p.val[1] + plays, p.val[2] + games, p.val[3] + ach, p.streak + p.seen + 1].map((v, i) => Math.min(v, said[i]));
+}
+async function confirmed(db, userId, total, day, now) {   // the scores that count, in BOARDS order
+  const said = scoresOf(total), site = Math.floor(total.siteMs);
+  if (said.every(v => !v)) return said;   // nothing yet, or impossible totals
+  const [a, b] = await db.batch([db.prepare("SELECT data FROM pace WHERE user_id = ?").bind(userId),
+    db.prepare(`SELECT ${BOARDS.join(", ")} FROM scores WHERE user_id = ?`).bind(userId)]);
+  let p = a.results[0] && parse(a.results[0].data);
+  if (!p) {   // first time: players already on the boards keep their scores, new accounts bring in up to START
+    const old = b.results[0], was = old ? BOARDS.map(k => old[k]) : null, val = said.map((v, i) => Math.min(v, was ? was[i] : START[i]));
+    p = { t: now, day, seen: 0, val, streak: val[4], time: was ? was[0] : said[0], plays: was ? was[1] : said[1], site: was ? Math.min(site, was[0]) : site,
+      timeBank: BANK_MS, siteBank: BANK_MS, playCredit: 10, gameCredit: 5, achCredit: 8 };
+  }
+  count(p, said, site, day, now);
+  await db.prepare("INSERT INTO pace (user_id, data) SELECT id, ?1 FROM users WHERE id = ?2 ON CONFLICT (user_id) DO UPDATE SET data = ?1").bind(JSON.stringify(p), userId).run();
+  return p.val.slice();
 }
 async function saveScores(db, userId, s) {   // returns the player's random name, picking one the first time
   const row = await db.prepare("UPDATE scores SET time = ?, plays = ?, games = ?, achievements = ?, streak = ? WHERE user_id = ? RETURNING alias").bind(...s, userId).first();
@@ -270,9 +318,9 @@ const actions = {
     }
     if (work.length) await db.batch(work);
     const snap = await snapshot(db, s.user_id, s.bucket_id);
-    const scores = scoresOf(merge([snap.others, body.epoch === snap.epoch ? body.data : null]));
+    const scores = await confirmed(db, s.user_id, merge([snap.others, body.epoch === snap.epoch ? body.data : null]), localDay(request, now), now);
     snap.alias = await saveScores(db, s.user_id, scores);
-    snap.places = await placesOf(db, s.user_id, scores);
+    snap.places = await placesOf(db, s.user_id, snap.alias, scores);
     return reply(snap, 200, cookie);
   },
 
@@ -283,7 +331,8 @@ const actions = {
     const rows = (await topRows(db, board, CACHE_MS)).map(show);
     let you = rows.find(x => x.you) || null;
     if (mine && !you) {
-      const m = await db.prepare(`SELECT user_id, alias, ${board} AS value, 1 + (SELECT COUNT(*) FROM scores o WHERE o.${board} > s.${board}) AS rank
+      const m = await db.prepare(`SELECT user_id, alias, ${board} AS value,
+          1 + (SELECT COUNT(*) FROM scores o WHERE o.${board} > s.${board} OR (o.${board} = s.${board} AND (o.time > s.time OR (o.time = s.time AND o.alias < s.alias)))) AS rank
         FROM scores s WHERE user_id = ?`).bind(mine).first();
       if (m) you = m.value > 0 ? show(m) : { rank: null, name: m.alias, value: 0, you: true };
     }
@@ -305,7 +354,8 @@ const actions = {
     await db.batch([
       db.prepare("UPDATE users SET base = ?, epoch = epoch + 1, ver = ver + 1 WHERE id = ?").bind(JSON.stringify({ unlocks: keep }), s.user_id),
       db.prepare("UPDATE buckets SET data = NULL WHERE user_id = ?").bind(s.user_id),
-      db.prepare("UPDATE scores SET time = 0, plays = 0, games = 0, achievements = 0, streak = 0 WHERE user_id = ?").bind(s.user_id)
+      db.prepare("UPDATE scores SET time = 0, plays = 0, games = 0, achievements = 0, streak = 0 WHERE user_id = ?").bind(s.user_id),
+      db.prepare("DELETE FROM pace WHERE user_id = ?").bind(s.user_id)   // starts over from the zeros above
     ]);
     boardCache.clear();
     return reply(await snapshot(db, s.user_id, s.bucket_id));
@@ -323,7 +373,7 @@ const actions = {
   async delete(db, request, body) {
     const s = await currentSession(db, request), pair = await guardLogin(db, request, s.name_key);
     if (!same(await passHash(s.salt, readKey(body.key)), s.pass_hash)) throw new Fail(403, "Wrong password.");
-    await db.batch(["favs", "buckets", "sessions", "scores"].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.user_id))
+    await db.batch(["favs", "buckets", "sessions", "scores", "pace"].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.user_id))
       .concat([db.prepare("DELETE FROM users WHERE id = ?").bind(s.user_id), db.prepare("DELETE FROM attempts WHERE k = ?").bind(pair)]));
     boardCache.clear();
     return reply({ ok: true }, 200, cookieFor(request, "", 0));

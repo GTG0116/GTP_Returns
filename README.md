@@ -88,7 +88,7 @@ Don't change the `gtp-accounts-v1` text or the `600000` in `js/account.js`, on a
   Codes are visible to anyone who reads the site's source.
 - **Leaderboard themes**: **Top 5** (top 5 on any board), **Champion** (#1 on any board) and **Grand Champion** (#1 on all five boards at the same time).
   They only work while the player holds the place. The server checks on every sync (`placesOf` in `worker/api.js`), and someone who drops falls back to the best
-  leaderboard theme they still have. A lost place can take a few minutes to show. Players tied for a place all get it. The rules are `RANK_THEMES` in `js/common.js`.
+  leaderboard theme they still have. A lost place can take a few minutes to show. Ties go to whoever has more play time, so each place has one player. The rules are `RANK_THEMES` in `js/common.js`.
 - **Theme animations** (⚙ Settings → Color scheme): on by default, even when the device has system animations turned off. Off shows a still picture instead.
 - **Accounts** (⚙ Settings → Account): username + password, no email. Stats, achievements, favorites, claimed themes and redeemed codes sync across devices and add up
   instead of overwriting each other. Syncs on page load, every 3 minutes, and when the tab is hidden or closed. Saves inside games, tab cloak, panic links and the
@@ -96,7 +96,10 @@ Don't change the `gtp-accounts-v1` text or the `600000` in `js/account.js`, on a
 - **Leaderboard** (`leaderboard.html`): top 50 players with accounts by play time, games played, different games, achievements or best streak, plus your own
   place. Each player gets a permanent random name like "Speedy Turquoise Otter"; usernames are never shown or sent to other players. Your row says YOU, and
   ⚙ Settings → Account shows your name. The word lists are in `worker/names.js`; keep new words harmless in any combination.
-  Stats are reported by the player's browser, so they can be faked. Impossible totals are left off the board, so keep rewards to fun things like the leaderboard themes, not real prizes.
+  Stats are reported by the player's browser, so the server limits how fast they can count on the boards (`confirmed` in `worker/api.js`): play time can't grow faster
+  than the real clock, and plays, games, achievements and streaks are held to a normal pace. A new account can bring in at most 1 hour, 20 plays, 10 games,
+  12 achievements and a 2-day streak from before it signed up. The stats page always shows the player's own full numbers. Someone could still fake play by leaving
+  a script or an open tab running in real time, so keep rewards to fun things like the leaderboard themes, not real prizes.
 - **Stats & achievements** (`stats.html`, logic in `js/stats.js`, saved in this browser, plus the player's account if logged in): total play time, time on site, games played, different games tried, most played (by plays or time),
   streaks, longest sitting, play time per category, the achievements you're closest to, and every achievement with progress bars.
   Time ladders start at 10 minutes and double each tier (10m, 20m, 40m, 1h 20m…) for both play time and time on site. Others cover games played, trying games, favorites,
