@@ -1,6 +1,4 @@
-// Precipitation-type radar. NOAA MRMS supplies two co-registered mosaics: surface precipitation type
-// and reflectivity. We combine them per pixel into retro colour ramps.
-// Its hail class is drawn as rain (hail cores sit inside heavy rain). MRMS has no ice class, so rain falling where the 2 m temperature is at or below freezing is drawn as ICE.
+// The radar screens: map, warnings and frames. The precipitation itself (rain, snow or ice, and how hard) is worked out by ptype.js.
 const MW = 304, MH = 182;               // map size in fat pixels (drawn 2x); cropped to the middle rows when the alert bar is up
 const RAMP = {                          // light -> heavy
   1: ['#58e048', '#28c020', '#109010', '#086008', '#f8f000', '#f8a800', '#f04800', '#b80000'],
@@ -8,25 +6,8 @@ const RAMP = {                          // light -> heavy
   3: ['#f8b8d8', '#f888c0', '#f058a8', '#d83090', '#b81078', '#900060', '#700048', '#700048']
 };
 const rampRGB = Object.fromEntries(Object.entries(RAMP).map(([k, v]) => [k, v.map(hex)]));
-// reflectivity colour -> dBZ. The service's legend runs linearly, one sample every 1.6 dBZ from 5 dBZ up.
-const DBZ = ('6e7eab6074a7566ca44b64a14563a24d7cb15695c15eaece5abbc056c8b152d5a33ed67828d64a12d61d0dc2130ca9110b90100b7f0e0a710c09640a35760884a005d3ca02' +
-  'fcdc07f5cd15efbd24ecb32af3b21bfab20cfa0101dc0607be0b0ca21011a70b0bac0606b10000f7d5feeea9fde57cfcea74fdf375fefc75ff9a00f37f00e56500d8').match(/.{6}/g).map((h, i) => [...hex('#' + h), 3 + i * 1.6]);
-const dbzCache = new Map();
-function dbzOf(r, g, b) {
-  const k = r << 16 | g << 8 | b;
-  let l = dbzCache.get(k);
-  if (l === undefined) {
-    let best = 1e9;
-    for (const d of DBZ) { const e = (d[0] - r) ** 2 + (d[1] - g) ** 2 + (d[2] - b) ** 2; if (e < best) { best = e; l = d[3]; } }
-    dbzCache.set(k, l);
-  }
-  return l;
-}
-const STEPS = { 1: [18, 25, 31, 37, 42, 47, 52], 2: [10, 15, 20, 25, 30, 99, 99], 3: [14, 20, 26, 32, 38, 44, 99] };
-const band = (ty, z) => { let i = 0; for (const s of STEPS[ty]) if (z >= s) i++; return i; };
 
 const RE = 6378137, mx = lon => lon * Math.PI / 180 * RE, my = lat => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * RE;
-const invX = x => x / RE * 180 / Math.PI, invY = y => (2 * Math.atan(Math.exp(y / RE)) - Math.PI / 2) * 180 / Math.PI;
 const radarRegion = l => l.lat > 50 && l.lon < -129 ? 'alaska' : l.lat < 24 && l.lon < -150 && l.lon > -165 ? 'hawaii' : l.lat < 21 && l.lon > -70 && l.lon < -60 ? 'carib' : l.lat < 20 && l.lon > 140 ? 'guam' : l.lat > 20 && l.lat < 55 && l.lon > -130 && l.lon < -60 ? 'conus' : null;
 function viewBox(kind) {
   const w = kind === 'national' ? 6.75e6 : (kind === 'local' ? 3.2e5 : 1.15e6) / Math.cos(loc.lat * Math.PI / 180), h = w * MH / MW;
@@ -120,57 +101,6 @@ async function baseMap(b, kind) {
   return { land, lines };
 }
 
-/* ---------- frames ---------- */
-const wmsRoot = (reg, l) => `https://opengeo.ncep.noaa.gov/geoserver/${reg}/${reg}_${l}/ows?service=WMS`;
-async function wmsTimes(reg, l) {
-  const r = await fetch(wmsRoot(reg, l) + '&version=1.3.0&request=GetCapabilities', { signal: AbortSignal.timeout(25000) });
-  if (!r.ok) throw new Error('capabilities');
-  const m = (await r.text()).match(/<Dimension name="time"[^>]*>([^<]+)</);
-  return m[1].trim().split(',').map(s => ({ s, t: Date.parse(s) })).filter(x => x.t);
-}
-const nearest = (list, t) => list.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a);
-const wmsPixels = (reg, l, b, time) => imagePixels(`${wmsRoot(reg, l)}&version=1.1.1&request=GetMap&layers=${reg}_${l}&styles=&srs=EPSG:3857&bbox=${[b.x0, b.y0, b.x1, b.y1].map(Math.round)}&width=${MW}&height=${MH}&format=image/png&transparent=true&time=${time}`);
-const GX = 10, GY = 6;
-async function tempGrid(b) {            // coarse 2 m temperature grid (F), used only to separate ice from rain
-  const la = [], lo = [];
-  for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) { la.push(invY(b.y1 - b.h * j / (GY - 1)).toFixed(2)); lo.push(invX(b.x0 + b.w * i / (GX - 1)).toFixed(2)); }
-  const d = await getJSON(`${OM}?latitude=${la}&longitude=${lo}&current=temperature_2m&temperature_unit=fahrenheit`, 1);
-  const v = d.map(x => x.current.temperature_2m);
-  if (v.length !== GX * GY || !v.every(ok)) throw new Error('grid');
-  return (x, y) => {
-    const u = x / (MW - 1) * (GX - 1), w = y / (MH - 1) * (GY - 1), i = Math.min(GX - 2, u | 0), j = Math.min(GY - 2, w | 0), a = u - i, e = w - j, k = j * GX + i;
-    return (v[k] * (1 - a) + v[k + 1] * a) * (1 - e) + (v[k + GX] * (1 - a) + v[k + GX + 1] * a) * e;
-  };
-}
-function compose(type, ref, temp) {
-  const N = MW * MH, ty = new Uint8Array(N), z = new Float32Array(N), out = new Uint8Array(N), n = [0, 0, 0, 0];
-  for (let p = 0, i = 0; p < N; p++, i += 4) {
-    if (type[i + 3] < 128) continue;
-    const r = type[i], g = type[i + 1], b = type[i + 2];
-    ty[p] = Math.abs(r - 200) < 14 && Math.abs(g - 200) < 14 && Math.abs(b - 200) < 14 ? 2 : 1;
-    if (ty[p] === 1 && temp && temp(p % MW, p / MW | 0) <= 32) ty[p] = 3;
-    z[p] = ref[i + 3] < 128 ? 6 : dbzOf(ref[i], ref[i + 1], ref[i + 2]);
-  }
-  // 3x3 pass: drop lone specks, close pinholes, settle ragged type edges, and ease intensity into clean contour bands
-  const k = mk(MW, MH), ctx = k.getContext('2d'), im = ctx.createImageData(MW, MH);
-  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-    const p = y * MW + x, votes = [0, 0, 0, 0]; let cells = 0, sum = 0, wt = 0;
-    for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) {
-      const q = p + v * MW + u;
-      if (x + u < 0 || x + u >= MW || y + v < 0 || y + v >= MH || !ty[q]) continue;
-      const w = u || v ? 1 : 3; votes[ty[q]] += w; sum += z[q] * w; wt += w; if (u || v) cells++;
-    }
-    if (ty[p] ? cells < 2 : cells < 5) continue;
-    const t = votes.indexOf(Math.max(...votes));
-    out[p] = t; n[t]++;
-    im.data.set(rampRGB[t][band(t, Math.max(sum / wt, z[p] - 5))], p * 4); im.data[p * 4 + 3] = 255;
-  }
-  // soft dark rim on the lower right lifts echoes off the terrain
-  for (let p = MW + 1; p < N; p++) if (!out[p] && p % MW && (out[p - 1] || out[p - MW] || out[p - MW - 1])) im.data[p * 4 + 3] = 150;
-  ctx.putImageData(im, 0, 0);
-  return { img: k, n };
-}
-
 /* ---------- weather warnings on the regional and local maps ---------- */
 // Every National Weather Service warning in view, not just the ones for the chosen place. Checked once a minute while a radar screen is on or up next.
 const WARNKINDS = [                      // drawn in this order, so the most urgent ends up on top
@@ -248,19 +178,10 @@ function radarView(kind) {
 async function refreshRadar(v, reg) {
   v.busy = true;
   try {
-    const [tt, rt, , temp] = await Promise.all([wmsTimes(reg, 'pcpn_typ'), wmsTimes(reg, 'bref_qcd'),
-      v.base || baseMap(v.box, v.kind).then(b => v.base = b).catch(() => { }), tempGrid(v.box).catch(() => null)]);
-    const last = tt[tt.length - 1].t, old = new Map(v.frames.map(f => [f.t, f])), want = [];
-    for (let i = 8; i >= 0; i--) { const x = nearest(tt, last - i * 10 * 6e4); if (!want.includes(x)) want.push(x); }
-    const frames = (await Promise.all(want.map(async x => {
-      if (old.has(x.t)) return old.get(x.t);
-      try {
-        const [a, b] = await Promise.all([wmsPixels(reg, 'pcpn_typ', v.box, x.s), wmsPixels(reg, 'bref_qcd', v.box, nearest(rt, x.t).s)]);
-        return { t: x.t, ...compose(a, b, temp) };
-      } catch { return null; }
-    }))).filter(Boolean);
+    const [want] = await Promise.all([PTYPE.times(reg, 9), v.base || baseMap(v.box, v.kind).then(b => v.base = b).catch(() => { })]), old = new Map(v.frames.map(f => [f.t, f]));
+    const frames = (await Promise.all(want.map(async x => old.get(x.t)?.ice ? old.get(x.t) : { t: x.t, ...await PTYPE.frame(reg, x, { ...v.box, w: MW, h: MH }, rampRGB).catch(() => null) }))).filter(f => f.img);
     if (!frames.length) throw new Error('no frames');
-    v.frames = frames; v.ice = !!temp; v.state = 'ok';
+    v.frames = frames; v.ice = frames.some(f => f.ice); v.state = 'ok';
   } catch (e) { if (!v.frames.length) v.state = 'error'; console.warn('radar', e); }
   v.at = Date.now(); v.busy = false;
 }

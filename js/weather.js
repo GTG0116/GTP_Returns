@@ -1,6 +1,6 @@
 // Weather Channel page (weather.html), unlocked with a code that has `page: "weather"` in js/config.js.
 // Free services, no keys: National Weather Service (US conditions + forecast), Open-Meteo (place search, forecast elsewhere), BigDataCloud (place name for a GPS position),
-// NOAA MRMS (US radar, js/radar.js), RainViewer (radar elsewhere), NASA + USGS (map, js/radar-map.js).
+// NOAA MRMS + HRRR (US radar, js/radar.js), RainViewer (radar elsewhere), NASA + USGS (map, js/radar-map.js).
 // The weather view is styled like the retro channel and borrows its pixel icons and city list (wxcast/js/gfx.js and cities.js).
 // The retro channel is our own GTP WXCAST in wxcast/ (US); other countries embed ws4kp-international.
 (function () {
@@ -332,7 +332,7 @@
       // bottom to top: land, radar, borders, alert outlines, names
       [["wxlines", 420], ["wxshapes", 430], ["wxnames", 440]].forEach(([n, z]) => { const p = map.createPane(n); p.style.zIndex = z; p.style.pointerEvents = "none"; });
       shapes = L.layerGroup().addTo(map); names = L.layerGroup().addTo(map);
-      map.on("moveend", () => { clearTimeout(moved); moved = setTimeout(mapMoved, 350); drawNames(); });
+      map.on("moveend", () => { clearTimeout(moved); moved = setTimeout(mapMoved, 60); drawNames(); });
       drawShapes();
     }
     map.invalidateSize();
@@ -394,7 +394,7 @@
       times = list; box = reg ? viewBox() : null; cur = times.length - 1;
       clearFrames(); $("wx-time").max = cur;
       showFrame(cur);
-      note(reg ? "Drag to move the map. NOAA doesn't report ice, so rain falling where it's 32°F or colder is shown as ice."
+      note(reg ? "Drag to move the map. Ice is freezing rain or sleet. NOAA's radar shows where it's falling, and its weather model tells rain, snow and ice apart."
         : noNOAA ? "Drag to move the map. NOAA's radar isn't responding, so this is RainViewer, which doesn't show ice." : "Drag to move the map.");
     } catch (e) {
       if (mine !== gen) return;
