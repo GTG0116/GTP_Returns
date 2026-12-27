@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local News</title>
+  <link rel="icon" type="image/png" href="assets/chip-frames/0.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/config.js"></script>
+  <script src="js/games.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/stats.js"></script>
+  <script src="js/account.js"></script>
+</head>
+<body>
+  <header class="topbar solid" data-solid="always">
+    <button class="burger" aria-label="All games"><span></span><span></span><span></span></button>
+    <a class="brand" href="index.html"><img class="logo" src="assets/chip.gif" alt=""><b class="short-name">GTP</b></a>
+    <div class="spacer"></div>
+    <a class="tbtn" href="stats.html" aria-label="Stats and achievements">🏆<span class="lbl"> STATS</span></a>
+    <button class="tbtn" data-blank>ABOUT:BLANK</button>
+    <button class="tbtn gear" aria-label="Settings">⚙ SETTINGS</button>
+    <a class="tbtn home" href="index.html" aria-label="Home">⌂<span class="lbl"> HOME</span></a>
+  </header>
+
+  <main class="stats-wrap wx-wrap">
+    <div class="stats-head"><h1>LOCAL NEWS</h1><p id="wx-place"></p></div>
+
+    <section class="spanel" id="wx-locked" style="display:none">
+      <h2>🔒 LOCKED</h2>
+      <p class="sp-note">This page is unlocked with a code. If you have it, enter it in Settings under "Redeem a code".</p>
+      <button class="btn wx-auto" id="wx-open-settings">OPEN SETTINGS</button>
+    </section>
+
+    <div id="nw-app" style="display:none">
+      <section class="spanel">
+        <form class="wx-search" id="wx-form" autocomplete="off">
+          <div class="wx-in">
+            <input type="text" id="wx-q" placeholder="City or ZIP code (e.g. Buffalo, NY)" aria-label="Location" maxlength="80" spellcheck="false">
+            <div class="wx-sug" id="wx-sug" style="display:none"></div>
+          </div>
+          <button class="btn" type="submit">SEARCH</button>
+          <button class="btn" type="button" id="wx-gps">📍 USE MY LOCATION</button>
+        </form>
+        <p class="sp-note" id="wx-msg" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="spanel" id="nw-main" style="display:none">
+        <div class="wx-head"><h2>LATEST STORIES</h2><span class="sp-note" id="nw-at"></span></div>
+        <div id="nw-list" aria-live="polite"></div>
+      </section>
+      <section class="spanel" id="nw-more-box" style="display:none"><h2 class="wx-h" id="nw-more-h"></h2><div id="nw-more"></div></section>
+    </div>
+    <p class="stats-foot">Your location is saved in this browser. Only the city and state are sent, to find stories. Stories are found automatically by <a href="https://currentsapi.services/" target="_blank" rel="noopener">Currents</a> and open on the news outlet's own site. GTP doesn't write or check them.</p>
+  </main>
+
+  <footer>
+    Game files from the <a href="https://docs.google.com/document/d/1_FmH3BlSBQI7FGgAQL59-ZPe8eCxs35wel6JUyVaG8Q/" target="_blank" rel="noopener">Ultimate Game Stash</a>. All games belong to their original creators.
+  </footer>
+  <script src="js/place.js"></script>
+  <script src="js/news.js"></script>
+</body>
+</html>
