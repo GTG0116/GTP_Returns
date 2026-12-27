@@ -44,6 +44,9 @@
     // code reward (WORLDJUNIOR27): hockey rink; band + accent come from the chosen country in COUNTRIES (css: html.theme-worldjuniors)
     worldjuniors: { name: "🏒 World Juniors 2027 (Code Reward)", limited: true, decor: "worldjuniors",
                 bg: "#e6f1f8", band: "#c8102e", ink: "#14202b", bandInk: "#ffffff", btn: "#ffffff", btnInk: "#14202b", btnLine: "rgba(20,32,43,.35)", hover: "#dcebf5", panel: "#ffffff", panelInk: "#14202b", muted: "#52616e", line: "#bccbd6", accent: "#c8102e" },
+    // code reward (RETRO): the site as an old console game (css: html.theme-retro)
+    retro:    { name: "🕹️ Retro (Code Reward)", limited: true, decor: "retro",
+                bg: "#1f2440", band: "#29366f", ink: "#f4f4f4", bandInk: "#f4f4f4", btn: "#dfe6ee", btnInk: "#1a1c2c", btnLine: "#1a1c2c", hover: "#ffcd75", panel: "#1a1c2c", panelInk: "#f4f4f4", muted: "#a3bccd", line: "#566c86", accent: "#ffcd75" },
     // leaderboard themes: only while the player holds the place (see RANK_THEMES below)
     top5:     { name: "🏅 Top 5 (Leaderboard)", decor: "top5",
                 bg: "#1d2736", band: "#33445e", ink: "#eef2f7", bandInk: "#ffffff", btn: "#28364b", btnInk: "#f1d3b3", btnLine: "#c98b54", hover: "#38496a", panel: "#222e40", panelInk: "#e8edf4", muted: "#a5b2c4", line: "#40506a", accent: "#eab07c" },
@@ -129,7 +132,7 @@
     // just for speed, which used to freeze the snow and fireworks on their first frame.
     document.documentElement.classList.toggle("no-theme-anim", !settings.themeAnim);
     setSnow(({
-      christmas: { id: "snow" }, winter: { id: "snow" },
+      christmas: { id: "snow" }, winter: { id: "snow-pile", pile: true },
       champion: { id: "gold", colors: ["#ffd45e", "#fff0b8", "#d9a93a"], n: .3 },
       grand: { id: "prism", colors: ["#7fe9ff", "#ff8ae2", "#ffe27a", "#9dffb0", "#ffffff"], n: .45 },
       worldjuniors: { id: "wj-" + ck, colors: c.c, n: .25 }
@@ -203,8 +206,20 @@
   }
 
   // ---------- falling snow (Christmas, Winter) and confetti (Champion, Grand Champion, World Juniors) ----------
+  // Easter egg (Winter theme): the longer someone stays, the deeper the snow gets, on the ground and on top of things.
+  // Time on the site adds up in sessionStorage, so it carries on from page to page and starts fresh in a new tab.
+  const PILE_KEY = "gtp-snow-ms";
+  let pileMs = 0, pileAt = Date.now(), pileT = 0;
+  try { pileMs = Number(sessionStorage.getItem(PILE_KEY)) || 0; } catch (e) {}
+  setInterval(() => {
+    const now = Date.now(), d = Math.min(now - pileAt, 2000); pileAt = now;   // the cap skips time the computer was asleep
+    if (document.hidden) return;
+    pileMs += d; try { sessionStorage.setItem(PILE_KEY, String(Math.round(pileMs))); } catch (e) {}
+  }, 1000);
+  const pileUp = () => 1 - Math.exp(-pileMs / 15 / 60000);   // 0 to 1, quick at first: about 6% after 1 minute, 28% after 5, 63% after 15, 98% after an hour
+
   let snow = null;
-  function setSnow(o) {   // { id, colors, n }: colors makes it confetti instead of snow, n = how much compared to snow
+  function setSnow(o) {   // { id, colors, n, pile }: colors makes it confetti instead of snow, n = how much compared to snow, pile = it builds up
     if (!document.body) return;                 // still in <head>: DOMContentLoaded calls applyTheme() again
     if (snow && (!o || snow.id !== o.id)) { snow.stop(); snow = null; }
     if (!o || snow) return;
@@ -223,26 +238,44 @@
           ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.ph); ctx.scale(1, .25 + .75 * Math.abs(Math.cos(f.ph * 2.3))); ctx.fillRect(-f.r - 1, -f.r * .7, f.r * 2 + 2, f.r * 1.4); ctx.restore();
         } else { ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill(); }
       }
+      if (o.pile) drawPile();
+    }
+    // the ground: drifts whose bumps grow with the depth. deep = how high the snow is on average, in pixels
+    let deep = 0;
+    const drift = x => deep * (1 + .2 * Math.sin(x / 190 + 1) + .13 * Math.sin(x / 83 + 4) + .05 * Math.sin(x / 31));
+    function measure() {
+      const p = pileUp(); deep = p * Math.min(120, H * .14);
+      const r = document.documentElement.style; r.setProperty("--pile", p.toFixed(3)); r.setProperty("--pilepx", Math.round(deep * 1.3) + "px");
+    }
+    function drawPile() {
+      if (deep < .5) return;
+      const shape = (k, dx) => { ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W + 8; x += 8) ctx.lineTo(x, H - drift(x + dx) * k); ctx.lineTo(W + 8, H); ctx.closePath(); };
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#c3def2"; shape(1.08, 260); ctx.fill();   // a bluer drift behind
+      ctx.fillStyle = "#ffffff"; shape(1, 0); ctx.fill();
+      ctx.fillStyle = "#e4f2fc"; shape(.45, 90); ctx.fill();
     }
     function size() {
       const d = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
       cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
       const n = Math.round(Math.min(150, W * H / 9000) * (o.n || 1));
       while (flakes.length < n) flakes.push(mk(true)); flakes.length = n;
+      if (o.pile) measure();
       draw();
     }
     function step(t) {
       const k = lt ? Math.min((t - lt) / 16.7, 3) : 1; lt = t;   // same speed on 60Hz and 144Hz screens
       for (const f of flakes) {
         f.y += f.vy * (.6 + f.r / 3) * k; f.ph += (.01 + f.sw * .01) * k; f.x += Math.sin(f.ph) * f.sw * .6 * k;
-        if (f.y > H + 6) Object.assign(f, mk(false));
+        if (f.y > (o.pile ? H - drift(f.x) + 3 : H + 6)) Object.assign(f, mk(false));
         if (f.x > W + 6) f.x = -6; else if (f.x < -6) f.x = W + 6;
       }
       draw(); raf = requestAnimationFrame(step);
     }
     addEventListener("resize", size); size();
     if (!frozen) raf = requestAnimationFrame(step);   // animations off: snow stays still
-    snow = { id: o.id, stop() { cancelAnimationFrame(raf); removeEventListener("resize", size); cv.remove(); } };
+    if (o.pile) pileT = setInterval(() => { measure(); if (frozen) draw(); }, 1000);
+    snow = { id: o.id, stop() { clearInterval(pileT); ["--pile", "--pilepx"].forEach(k => document.documentElement.style.removeProperty(k)); cancelAnimationFrame(raf); removeEventListener("resize", size); cv.remove(); } };
   }
   applyTheme(); // runs in <head>, before the page paints, so there's no flash of the default colors
 

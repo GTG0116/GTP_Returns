@@ -1,6 +1,8 @@
 // Weather Channel page (weather.html), unlocked with a code that has `page: "weather"` in js/config.js.
 // Free services, no keys: National Weather Service (US conditions + forecast), Open-Meteo (place search, forecast elsewhere), BigDataCloud (place name for a GPS position),
-// NOAA MRMS (US radar, js/radar.js), RainViewer (radar elsewhere). The retro channel is our own GTP WXCAST in wxcast/ (US); other countries embed ws4kp-international.
+// NOAA MRMS (US radar, js/radar.js), RainViewer (radar elsewhere), NASA + USGS (map, js/radar-map.js).
+// The weather view is styled like the retro channel and borrows its pixel icons and city list (wxcast/js/gfx.js and cities.js).
+// The retro channel is our own GTP WXCAST in wxcast/ (US); other countries embed ws4kp-international.
 (function () {
   const $ = id => document.getElementById(id), esc = GTP.esc;
   const KEY = "gtp-weather", REFRESH_MS = 10 * 60000;
@@ -102,7 +104,7 @@
     ask++; clearTimeout(typing);
     st.loc = { name: l.name, lat: round(l.lat), lon: round(l.lon), cc: l.cc }; store();
     $("wx-q").value = ""; found = []; hideSug(); say("");
-    data = null; radarFor = ""; stopStar();
+    data = null; alerts = null; radarFor = ""; stopStar();
     show();
   }
 
@@ -122,7 +124,7 @@
     $("wx-tabs").querySelectorAll("button").forEach(b => { const on = b.dataset.v === st.view; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
     $("wx-star").style.display = star ? "" : "none";
     $("wx-weather").style.display = star ? "none" : "";
-    if (star) { stopAnim(); startStar(); } else { restStar(); loadWeather(); startRadar(); }
+    if (star) { stopAnim(); startStar(); } else { restStar(); tick(); loadAlerts(); loadWeather(); startRadar(); }
   }
   $("wx-tabs").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b && b.dataset.v !== st.view) { st.view = b.dataset.v; store(); show(); } });
   $("wx-open-settings").addEventListener("click", () => document.querySelector(".gear").click());
@@ -132,17 +134,22 @@
   let starUrl = "", resting = false, uncovered = "";   // uncovered = a place the National Weather Service turned out not to cover
   const here = () => st.loc.lat + "," + st.loc.lon;
   const starUS = () => isUS() && uncovered !== here();
-  const wxc = () => { try { return $("wx-frame").firstChild.contentWindow.WX || null; } catch (e) { return null; } };   // null while loading and for the international one
-  function stopStar() { $("wx-frame").replaceChildren(); starUrl = ""; resting = false; }
+  const wxc = () => { try { const w = $("wx-frame").firstChild.contentWindow.WX; return w.onchange ? w : null; } catch (e) { return null; } };   // null while loading and for the international one
+  function stopStar() { clearTimeout(hintT); $("wx-frame").classList.remove("wx-silent"); $("wx-frame").replaceChildren(); starUrl = ""; resting = false; }
   function restStar() {   // off screen: silent and paused, but still loaded so coming back is instant
-    const w = wxc(); if (!w || !w.onchange) { stopStar(); return; }
-    if (w.musicOn) w.music();
+    const w = wxc(); if (!w) { stopStar(); return; }
+    w.quiet();
     if (!w.paused) { resting = true; w.pause(); }
   }
+  let hintT;
   function starButtons() {
     const w = wxc(); if (!w) return;
     $("wx-play").textContent = w.paused ? "▶" : "⏸"; $("wx-play").setAttribute("aria-label", w.paused ? "Play" : "Pause");
-    $("wx-music").textContent = w.musicOn ? "🔇 MUSIC OFF" : "🎵 MUSIC ON";
+    const silent = w.silent;   // it's on, but the browser holds sound back until the first click or key press
+    $("wx-music").textContent = silent && w.musicOn ? "▶ START MUSIC" : w.musicOn ? "🔇 MUSIC OFF" : "🎵 MUSIC ON";
+    clearTimeout(hintT); $("wx-frame").classList.remove("wx-silent");
+    if (silent) hintT = setTimeout(() => { const n = wxc(); if (n) $("wx-frame").classList.toggle("wx-silent", n.silent); }, 600);   // wait a moment: where sound is allowed it starts by itself
+    $("wx-voice").textContent = w.voiceOn ? "🔇 VOICE OFF" : "🗣 VOICE ON";
     $("wx-track").title = "Now: " + w.track; $("wx-track").style.display = w.musicOn ? "" : "none";
     $("wx-crt").textContent = w.crtOn ? "📺 CRT LINES OFF" : "📺 CRT LINES ON";
     const list = w.channels(), box = $("wx-channels");
@@ -154,29 +161,29 @@
     const url = us ? "wxcast/index.html?" + new URLSearchParams({ embed: 1, name: parts[0], region: l.cc !== "US" ? l.cc : parts.length > 1 ? parts[parts.length - 1] : "", lat: l.lat, lon: l.lon, units: metric() ? "C" : "F" })
       : "https://mwood77.github.io/ws4kp-international/?" + new URLSearchParams({ latLonQuery: l.name, latLon: JSON.stringify({ lat: l.lat, lon: l.lon }) });   // its kiosk mode is cut off, so it keeps its own controls
     $("wx-star-btns").style.display = $("wx-channels").style.display = us ? "" : "none";
-    $("wx-star-note").textContent = us ? "After you click the picture: ← → change channel, Space pauses, M is music, N is the next track, F is fullscreen. On Alerts, scroll or drag to read."
+    $("wx-star-note").textContent = us ? "After you click the picture: ← → change channel, Space pauses, M is music, V is the voice, N is the next track, F is fullscreen. On Alerts, scroll or drag to read."
       : "The GTP channel only covers the US, so this is the international WeatherStar from another site.";
-    if (url === starUrl) { const w = wxc(); if (w && resting) w.pause(); resting = false; if (w && st.music && !w.musicOn) w.music(); return; }
+    if (url === starUrl) { const w = wxc(); if (w) w.back(); if (w && resting) w.pause(); resting = false; if (w && st.music && !w.musicOn) w.music(); return; }
     stopStar(); starUrl = url;
     $("wx-frame").classList.toggle("wx-tall", !us);
     const f = document.createElement("iframe");
     f.title = us ? "GTP WXCAST" : "WeatherStar"; f.allow = "autoplay *; fullscreen *; screen-wake-lock *"; f.src = url;
     if (us) f.addEventListener("load", () => {
-      const w = wxc(); if (!w) return;
+      const w = f.contentWindow && f.contentWindow.WX; if (!w || starUrl !== url) return;
       const abroad = () => { if (starUrl === url) { uncovered = here(); show(); } };
       if (w.outside) { abroad(); return; }
       w.onoutside = abroad; w.onchange = starButtons;
-      ["keydown", "pointerdown"].forEach(k => f.contentWindow.addEventListener(k, w.wake));
       f.contentWindow.addEventListener("keydown", e => { if (e.key === SITE.panicKey) GTP.panic(); });   // keep the panic key working in there
       if (st.music) w.music();   // it was on last time
       starButtons();
     });
     $("wx-frame").replaceChildren(f);
   }
-  ["keydown", "pointerdown"].forEach(k => document.addEventListener(k, () => { const w = wxc(); if (w) w.wake(); }));
+  // clicks inside the frame are handled there; these are for the rest of the page. Fingers only count once they lift, so both ends are needed.
+  [["keydown", true], ["pointerdown", true], ["pointerup", false], ["click", false]].forEach(([k, first]) => document.addEventListener(k, () => { const w = wxc(); if (w) w.wake(first); }, true));
   const press = (id, fn) => $(id).addEventListener("click", () => { const w = wxc(); if (w) fn(w); });
   press("wx-prev", w => w.step(-1)); press("wx-play", w => w.pause()); press("wx-next", w => w.step(1));
-  press("wx-music", w => { w.music(); st.music = w.musicOn; store(); }); press("wx-track", w => w.nextTrack()); press("wx-crt", w => w.crt());
+  press("wx-music", w => { w.music(); st.music = w.musicOn; store(); }); press("wx-voice", w => w.voice()); press("wx-track", w => w.nextTrack()); press("wx-crt", w => w.crt());
   $("wx-channels").addEventListener("click", e => { const b = e.target.closest("[data-c]"), w = wxc(); if (b && w) w.show(Number(b.dataset.c)); });
   $("wx-fs").addEventListener("click", () => {
     const w = $("wx-frame"), go = w.requestFullscreen || w.webkitRequestFullscreen;
@@ -186,12 +193,18 @@
   });
 
   // ---------- current conditions + forecast ----------
-  const CODES = { 0: ["Clear", "☀️"], 1: ["Mostly clear", "🌤️"], 2: ["Partly cloudy", "⛅"], 3: ["Cloudy", "☁️"], 45: ["Fog", "🌫️"], 48: ["Freezing fog", "🌫️"],
-    51: ["Light drizzle", "🌦️"], 53: ["Drizzle", "🌦️"], 55: ["Heavy drizzle", "🌧️"], 56: ["Light freezing drizzle", "🧊"], 57: ["Freezing drizzle", "🧊"],
-    61: ["Light rain", "🌦️"], 63: ["Rain", "🌧️"], 65: ["Heavy rain", "🌧️"], 66: ["Light freezing rain", "🧊"], 67: ["Freezing rain", "🧊"],
-    71: ["Light snow", "🌨️"], 73: ["Snow", "🌨️"], 75: ["Heavy snow", "❄️"], 77: ["Snow grains", "🌨️"], 80: ["Light showers", "🌦️"], 81: ["Showers", "🌧️"], 82: ["Heavy showers", "🌧️"],
-    85: ["Snow showers", "🌨️"], 86: ["Heavy snow showers", "❄️"], 95: ["Thunderstorms", "⛈️"], 96: ["Storms with hail", "⛈️"], 99: ["Storms with heavy hail", "⛈️"] };
-  const sky = (c, day) => { const x = CODES[c] || ["Unknown", "❔"]; return [day === 0 && c === 0 ? "Clear" : x[0], day === 0 && c <= 1 ? "🌙" : day === 0 && c === 2 ? "☁️" : x[1]]; };
+  const CODES = { 0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Cloudy", 45: "Fog", 48: "Freezing fog", 51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle", 56: "Light freezing drizzle", 57: "Freezing drizzle",
+    61: "Light rain", 63: "Rain", 65: "Heavy rain", 66: "Light freezing rain", 67: "Freezing rain", 71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains", 80: "Light showers", 81: "Showers", 82: "Heavy showers",
+    85: "Snow showers", 86: "Heavy snow showers", 95: "Thunderstorms", 96: "Thunderstorms with hail", 99: "Thunderstorms with heavy hail" };
+  const sky = c => CODES[c] || "Unknown";
+  // the channel's animated pixel icons, picked from the wording of the conditions
+  const pic = (text, night) => `<canvas class="wx-ic" width="${IW}" height="${IH}" data-k="${kindOf(text)}" data-n="${night ? 1 : ""}" aria-hidden="true"></canvas>`;
+  let beat = 0;
+  function drawIcons() {
+    const f = document.documentElement.classList.contains("no-theme-anim") ? 0 : beat % 8;
+    document.querySelectorAll(".wx-ic").forEach(k => { if (k._f === f) return; k._f = f; const g = k.getContext("2d"); g.clearRect(0, 0, IW, IH); g.drawImage(iconFrame(k.dataset.k, !!k.dataset.n, f), 0, 0); });
+  }
+  setInterval(() => { if (!document.hidden && st.view === "weather") { beat++; drawIcons(); } }, 150);
   const has = v => v !== null && v !== undefined;
   const deg = v => (has(v) ? Math.round(v) + "°" : "–");
   const pct = v => (has(v) ? Math.round(v) + "%" : "–");
@@ -201,13 +214,6 @@
   const dayName = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
   // Both sources are turned into the same shape: { now, hours: [], days: [], from, note }
-  // NWS icon addresses end in a condition name, e.g. .../land/day/rain_showers,40?size=small
-  const NWS_ICONS = { skc: "☀️", few: "🌤️", sct: "⛅", bkn: "🌥️", ovc: "☁️", snow: "🌨️", rain_snow: "🌨️", rain_sleet: "🌨️", snow_sleet: "🌨️", sleet: "🌨️", fzra: "🧊", rain_fzra: "🧊", snow_fzra: "🧊",
-    rain: "🌧️", rain_showers: "🌦️", rain_showers_hi: "🌦️", tsra: "⛈️", tsra_sct: "⛈️", tsra_hi: "⛈️", tornado: "🌪️", hurricane: "🌀", tropical_storm: "🌀", dust: "🌫️", smoke: "🌫️", haze: "🌫️", fog: "🌫️", hot: "🥵", cold: "🥶", blizzard: "❄️" };
-  function nwsIcon(url, day) {
-    const m = String(url || "").match(/\/(day|night)\/([a-z_]+)/), k = m ? m[2].replace(/^wind_/, "") : "";
-    return !day && (k === "skc" || k === "few") ? "🌙" : !day && (k === "sct" || k === "bkn") ? "☁️" : NWS_ICONS[k] || "";
-  }
   const nwsGet = async url => { try { return (await getJSON(url)).properties; } catch (e) { await new Promise(ok => setTimeout(ok, 800)); return (await getJSON(url)).properties; } };   // it fails now and then; a second try usually works
   let spot = null;   // the forecast office, grid square and stations for a location never change while the page is open
   async function nwsSpot(l) {
@@ -252,21 +258,21 @@
     const days = [];
     for (const x of day.periods) {   // day + night halves → one row per day
       let d = days[days.length - 1];
-      if (x.isDaytime || !d) days.push(d = { name: x.isDaytime && x.number > 1 ? dayName(x.startTime.slice(0, 10)) : x.name, icon: nwsIcon(x.icon, x.isDaytime), text: x.shortForecast, pop: null, hi: null, lo: null, more: [] });
+      if (x.isDaytime || !d) days.push(d = { name: x.isDaytime && x.number > 1 ? dayName(x.startTime.slice(0, 10)) : x.name, icon: pic(x.shortForecast, !x.isDaytime), text: x.shortForecast, pop: null, hi: null, lo: null, more: [] });
       if (x.isDaytime) d.hi = x.temperature; else d.lo = x.temperature;
       const pop = x.probabilityOfPrecipitation.value || 0;
       if (!x.isDaytime && has(d.hi) && pop >= 30 && pop >= d.pop + 20) d.text += `. Night: ${x.shortForecast}`;   // the row shows the day, so mention a wet night
       d.pop = Math.max(d.pop || 0, pop);
       d.more.push([x.name, x.detailedForecast]);
     }
-    return { from: "National Weather Service",
-      now: { icon: nwsIcon(obs && obs.o.icon, h.isDaytime) || nwsIcon(h.icon, h.isDaytime), text: (obs && obs.o.textDescription) || h.shortForecast, temp, feels, stats: [
+    return { from: "National Weather Service", tz: p.timeZone,
+      now: { icon: pic((obs && obs.o.textDescription) || h.shortForecast, !h.isDaytime), text: (obs && obs.o.textDescription) || h.shortForecast, temp, feels, stats: [
         ["Wind", wind >= 1 ? `${dir} ${Math.round(wind)} ${unit}` : "Calm"], ["Gusts", has(gust) ? `${Math.round(gust)} ${unit}` : "–"], ["Humidity", pct(rh)], ["Dew point", deg(dew)],
         ["Pressure", has(hpa) ? (m ? Math.round(hpa / 100) + " hPa" : (hpa * .0002953).toFixed(2) + " in") : "–"], ["Visibility", has(vis) ? (m ? Math.round(vis / 1000) + " km" : Math.round(vis / 1609.34) + " mi") : "–"],
         ["Sunrise", sun.sunrise ? clock(sun.sunrise, true) : "–"], ["Sunset", sun.sunset ? clock(sun.sunset, true) : "–"]] },
       note: obs ? `Reported at ${new Date(obs.o.timestamp).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: p.timeZone })} local time by ${obs.name}.${filled ? " The station didn't report wind, so that is from the forecast." : ""}`
         : "No nearby station has a recent temperature, so this is the forecast for the current hour.",
-      hours: hours.map(x => ({ t: x.startTime, icon: nwsIcon(x.icon, x.isDaytime), text: x.shortForecast, temp: x.temperature, pop: x.probabilityOfPrecipitation.value })),
+      hours: hours.map(x => ({ t: x.startTime, icon: pic(x.shortForecast, !x.isDaytime), text: x.shortForecast, temp: x.temperature, pop: x.probabilityOfPrecipitation.value })),
       days: days.slice(0, 7) };
   }
   async function fromOpenMeteo(l, m) {
@@ -275,18 +281,18 @@
       hourly: "temperature_2m,weather_code,precipitation_probability,is_day",
       daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,snowfall_sum,sunrise,sunset",
       temperature_unit: m ? "celsius" : "fahrenheit", wind_speed_unit: m ? "kmh" : "mph", precipitation_unit: m ? "mm" : "inch" }));
-    const c = d.current, h = d.hourly, y = d.daily, wind = m ? "km/h" : "mph", [text, icon] = sky(c.weather_code, c.is_day);
-    return { from: "Open-Meteo",
-      now: { icon, text, temp: c.temperature_2m, feels: c.apparent_temperature, stats: [
+    const c = d.current, h = d.hourly, y = d.daily, wind = m ? "km/h" : "mph", text = sky(c.weather_code);
+    return { from: "Open-Meteo", tz: d.timezone,
+      now: { icon: pic(text, !c.is_day), text, temp: c.temperature_2m, feels: c.apparent_temperature, stats: [
         ["Wind", `${DIRS[Math.round(c.wind_direction_10m / 22.5) % 16]} ${Math.round(c.wind_speed_10m)} ${wind}`], ["Gusts", `${Math.round(c.wind_gusts_10m)} ${wind}`],
         ["Humidity", pct(c.relative_humidity_2m)], ["Dew point", deg(c.dew_point_2m)], ["Pressure", m ? Math.round(c.pressure_msl) + " hPa" : (c.pressure_msl * .02953).toFixed(2) + " in"],
         ["Visibility", !has(c.visibility) ? "–" : m ? Math.min(16, Math.round(c.visibility / 1000)) + " km" : Math.min(10, Math.round(c.visibility / 5280)) + " mi"],
         ["Sunrise", clock(y.sunrise[0], true)], ["Sunset", clock(y.sunset[0], true)]] },
       note: `Estimated for ${clock(c.time, true)} local time.`,
-      hours: h.time.map((t, i) => { const [x, ic] = sky(h.weather_code[i], h.is_day[i]); return { t, icon: ic, text: x, temp: h.temperature_2m[i], pop: h.precipitation_probability[i] }; }),
-      days: y.time.map((t, i) => { const [x, ic] = sky(y.weather_code[i], 1), snow = y.snowfall_sum[i], wet = y.precipitation_sum[i];
+      hours: h.time.map((t, i) => { const x = sky(h.weather_code[i]); return { t, icon: pic(x, !h.is_day[i]), text: x, temp: h.temperature_2m[i], pop: h.precipitation_probability[i] }; }),
+      days: y.time.map((t, i) => { const x = sky(y.weather_code[i]), snow = y.snowfall_sum[i], wet = y.precipitation_sum[i];
         const amt = snow >= .1 ? `, ${snow.toFixed(1)} ${m ? "cm" : "in"} snow` : wet >= (m ? .3 : .01) ? `, ${wet.toFixed(m ? 1 : 2)} ${m ? "mm" : "in"}` : "";
-        return { name: i ? dayName(t) : "Today", icon: ic, text: x + amt, pop: y.precipitation_probability_max[i], hi: y.temperature_2m_max[i], lo: y.temperature_2m_min[i], more: [] }; }) };
+        return { name: i ? dayName(t) : "Today", icon: pic(x), text: x + amt, pop: y.precipitation_probability_max[i], hi: y.temperature_2m_max[i], lo: y.temperature_2m_min[i], more: [] }; }) };
   }
 
   let data = null, dataKey = "", dataAt = 0, wxAsk = 0;
@@ -308,30 +314,83 @@
   }
   function drawWeather(d) {
     const n = d.now;
-    $("wx-now").innerHTML = `<div class="wx-now"><div class="wx-big"><i>${n.icon}</i><b>${deg(n.temp)}</b><div>${esc(n.text)}<small>Feels like ${deg(n.feels)}</small></div></div>
+    $("wx-now").innerHTML = `<div class="wx-now"><div class="wx-big">${n.icon}<b>${deg(n.temp)}</b><div>${esc(n.text)}<small>Feels like ${deg(n.feels)}</small></div></div>
       <div class="wx-stats">${n.stats.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join("")}</div></div><p class="sp-note">${esc(d.note)}</p>`;
-    $("wx-hours").innerHTML = d.hours.map((h, i) => `<div title="${esc(h.text)}"><span>${i ? clock(h.t) : "Now"}</span><i>${h.icon}</i><b>${deg(h.temp)}</b><small>💧 ${pct(h.pop)}</small></div>`).join("");
+    $("wx-hours").innerHTML = d.hours.map((h, i) => `<div title="${esc(h.text)}"><span>${i ? clock(h.t) : "Now"}</span>${h.icon}<b>${deg(h.temp)}</b><small class="wx-pop" title="Chance of precipitation">${pct(h.pop)}</small></div>`).join("");
     $("wx-days").innerHTML = d.days.map(y => {
-      const row = `<b>${esc(y.name)}</b><i>${y.icon}</i><span>${esc(y.text)}</span><em>💧 ${pct(y.pop)}</em><strong>${has(y.hi) ? deg(y.hi) : ""} <small>${has(y.lo) ? deg(y.lo) : ""}</small></strong>`;
+      const row = `<b>${esc(y.name)}</b>${y.icon}<span>${esc(y.text)}</span><em class="wx-pop" title="Chance of precipitation">${pct(y.pop)}</em><strong>${has(y.hi) ? deg(y.hi) : ""} <small>${has(y.lo) ? deg(y.lo) : ""}</small></strong>`;
       return y.more.length ? `<details><summary class="wx-day">${row}</summary>${y.more.map(([k, t]) => `<p><b>${esc(k)}:</b> ${esc(t)}</p>`).join("")}</details>` : `<div class="wx-day">${row}</div>`; }).join("");
     $("wx-from").textContent = `Forecast from ${d.from}.${d.days[0].more.length ? " Click a day for the full forecast." : ""}`;
+    tick(); beat = 0; drawIcons();
   }
   $("wx-now").addEventListener("click", e => { if (e.target.id === "wx-retry") { e.preventDefault(); loadWeather(); } });
   $("wx-units").addEventListener("click", () => { st.metric = !metric(); store(); loadWeather(); });
 
+  // ---------- title bar: place and its local time ----------
+  function tick() {
+    if (!st.loc || st.view !== "weather") return;
+    const now = Date.now(), f = o => new Date(now).toLocaleString("en-US", Object.assign({ timeZone: data && data.tz || undefined }, o));
+    $("wx-bar-place").textContent = st.loc.name;
+    $("wx-clock").innerHTML = `<b>${esc(f({ hour: "numeric", minute: "2-digit", second: "2-digit" }))}</b>${esc(f({ weekday: "short", month: "short", day: "numeric" }).replace(/,/g, ""))}`;
+  }
+  setInterval(() => { if (!document.hidden) tick(); }, 1000);
+
+  // ---------- alerts (National Weather Service, US only) ----------
+  const TIERS = ["#ff5040", "#ffa040", "#ffd840", "#50d8e0"];   // warning, watch, advisory, anything else: the channel's colors
+  const tierOf = e => (/warning|emergency/i.test(e) ? 0 : /watch/i.test(e) ? 1 : /advisory/i.test(e) ? 2 : 3);
+  const SEVERITY = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3 };
+  // the text comes with hard line breaks: join them, but keep bullets and blank lines
+  const paras = t => String(t || "").replace(/\r/g, "").split(/\n\s*\n/).map(p => p.replace(/\n(?!\s*[-*•])\s*/g, " ").trim()).filter(Boolean).map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+  let alerts = null, alertAsk = 0, alertHTML = "", shapes = null;   // alerts: { key, list, failed }
+  const live = () => (alerts ? alerts.list.filter(a => a.end > Date.now()) : []);
+  async function loadAlerts() {
+    const key = st.loc.lat + "," + st.loc.lon, mine = ++alertAsk;
+    if (!alerts || alerts.key !== key) alerts = { key, list: [], state: isUS() ? "loading" : "none" };
+    drawAlerts();
+    if (!isUS()) return;
+    try {
+      const d = await getJSON("https://api.weather.gov/alerts/active?status=actual&point=" + key);
+      if (mine !== alertAsk) return;
+      alerts = { key, state: "ok", at: Date.now(), list: d.features.filter(f => f.properties.messageType !== "Cancel").map(f => {
+        const p = f.properties;
+        return { id: p.id, event: p.event, tier: tierOf(p.event), sev: has(SEVERITY[p.severity]) ? SEVERITY[p.severity] : 4, area: p.areaDesc || "", by: p.senderName || "", head: (p.parameters && p.parameters.NWSheadline || [])[0] || p.headline || "",
+          start: Date.parse(p.onset || p.effective), end: Math.max(Date.parse(p.ends || p.expires), Date.parse(p.expires)), until: Date.parse(p.ends || p.expires), text: p.description, todo: p.instruction, shape: f.geometry };
+      }).sort((a, b) => a.tier - b.tier || a.sev - b.sev || a.start - b.start) };
+    } catch (e) { if (mine !== alertAsk) return; alerts.state = "failed"; }   // keep showing the last known ones, but say so: a dead feed must not look like calm weather
+    drawAlerts();
+  }
+  function drawAlerts() {
+    const list = live(), when = t => new Date(t).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: data && data.tz || undefined });
+    const say = { loading: "Checking for alerts…", none: "Weather alerts are only available for places in the US.", failed: "Can't check for alerts right now" + (list.length ? ", so these may be out of date." : ". Still trying.") + " See weather.gov for the latest.", ok: list.length ? "" : "No active alerts." }[alerts.state];
+    const html = (say ? `<p class="wxr-none wxr-${alerts.state}">${say}</p>` : "") + list.map(a => `<details class="wxr-alert" data-id="${esc(a.id)}" style="--tier:${TIERS[a.tier]}" data-tier="${a.tier}">
+      <summary><b>${esc(a.event)}</b><span>${a.start > Date.now() ? esc(when(a.start)) + " - " : "Until "}${esc(when(a.until))}</span></summary>
+      <div>${a.head ? `<p class="wxr-head">${esc(a.head)}</p>` : ""}<p class="wxr-area">Areas: ${esc(a.area)}</p>${paras(a.text)}${a.todo ? `<p class="wxr-todo">What to do</p>${paras(a.todo)}` : ""}<p class="sp-note">Issued by ${esc(a.by)}</p></div></details>`).join("");
+    if (html !== alertHTML) {
+      const box = $("wx-alerts"), open = [...box.querySelectorAll("details[open]")].map(e => e.dataset.id);
+      box.innerHTML = alertHTML = html;
+      box.querySelectorAll("details").forEach(e => { e.open = open.includes(e.dataset.id); });
+      $("wx-alert-n").textContent = list.length ? `(${list.length})` : "";
+      $("wx-alert-box").classList.toggle("has", !!list.length);
+    }
+    drawShapes();
+  }
+  function drawShapes() {   // outlines on the radar, for the alerts that come with one
+    if (!shapes) return;
+    shapes.clearLayers();
+    live().slice().reverse().forEach(a => { if (a.shape) L.geoJSON(a.shape, { pane: "wxshapes", interactive: false, style: { color: TIERS[a.tier], weight: 3, fill: false, className: "wx-shape" } }).addTo(shapes); });
+  }
+
   // ---------- radar ----------
   // In the US: NOAA MRMS with precipitation type (js/radar.js), one picture of the visible map per moment. Elsewhere, or if NOAA is down: RainViewer tiles.
   const FRAMES = 7;   // 10 minutes apart
-  const RAINVIEWER = {   // its "Universal Blue" colors, which has a separate scale for snow (rainviewer.com/files/rainviewer_api_colors_table.csv)
-    Rain: "#cec087,#88ddee 15%,#00a3e0 30%,#005588 48%,#ffee00 50%,#ffaa00 62%,#ff4400 70%,#c10000 82%,#ff77ff",
-    Snow: "#bfffff,#7fbfff 30%,#4f8fff 60%,#2f6fff 80%,#0f4fff" };
   const bandsOf = c => c.map((x, i) => `${x} ${i / c.length * 100}% ${(i + 1) / c.length * 100}%`).join();
   const MRMS = Object.fromEntries(Object.entries(GTPRadar.legend).map(([k, c]) => [k, bandsOf(c)]));
+  const RAINVIEWER = { Rain: MRMS.Rain, Snow: MRMS.Snow };   // recolored to match in js/radar-map.js; it has no ice
   function legend(keys, noIce) {
     $("wx-legend").innerHTML = Object.entries(keys).map(([k, c]) => (k === "Ice" && noIce ? "<span>Ice: unavailable right now</span>" : `<span><i style="background:linear-gradient(90deg,${c})"></i>${k}</span>`)).join("") + "<small>Light → heavy</small>";
   }
 
-  let L = null, map = null, dot = null, radarFor = "", frames = [], times = [], cur = 0, playing = null, gen = 0, listAt = 0, leafletP = null;
+  let L = null, retro = null, map = null, base = null, names = null, radarFor = "", frames = [], times = [], cur = 0, playing = null, gen = 0, listAt = 0, leafletP = null;
   function leaflet() {
     return leafletP = leafletP || new Promise((ok, no) => {
       const css = document.createElement("link"), js = document.createElement("script"), at = "https://unpkg.com/leaflet@1.9.4/dist/leaflet";
@@ -349,13 +408,35 @@
     const at = [st.loc.lat, st.loc.lon];
     if (!map) {
       map = L.map("wx-map", { center: at, zoom: 7, minZoom: 3, maxZoom: 10, scrollWheelZoom: false });
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { className: "wx-base", attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);   // darkened in css/style.css
-      map.on("moveend", () => { clearTimeout(moved); moved = setTimeout(mapMoved, 350); });
-      dot = L.circleMarker(at, { radius: 6, color: "#fff", weight: 2, fillColor: "#e11d2e", fillOpacity: 1 }).addTo(map);
+      retro = GTPRetroMap(L);
+      // bottom to top: land, radar, borders, alert outlines, names
+      [["wxlines", 420], ["wxshapes", 430], ["wxnames", 440]].forEach(([n, z]) => { const p = map.createPane(n); p.style.zIndex = z; p.style.pointerEvents = "none"; });
+      shapes = L.layerGroup().addTo(map); names = L.layerGroup().addTo(map);
+      map.on("moveend", () => { clearTimeout(moved); moved = setTimeout(mapMoved, 350); drawNames(); });
+      drawShapes();
     }
     map.invalidateSize();
-    if (radarFor !== at.join()) { radarFor = at.join(); dot.setLatLng(at); map.setView(at, 7, { animate: false }); newList(); }
+    if (!base || base.us !== isUS()) {
+      if (base) base.layers.forEach(l => l.remove());
+      base = { us: isUS(), layers: [retro.land(isUS()), retro.lines(isUS())].map(l => l.addTo(map)) };
+    }
+    if (radarFor !== at.join()) { radarFor = at.join(); map.setView(at, 7, { animate: false }); drawNames(); newList(); }
     else if (Date.now() - listAt > REFRESH_MS / 2) newList();
+  }
+  function drawNames() {   // the chosen place, then as many cities as fit without touching
+    if (!retro) return;
+    names.clearLayers();
+    const size = map.getSize(), taken = []; let n = 0;
+    const home = { name: st.loc.name.split(", ")[0], lat: st.loc.lat, lon: st.loc.lon, home: true };
+    for (const c of [home, ...retro.cities(isUS())]) {
+      const p = map.latLngToContainerPoint([c.lat, c.lon]), w = c.name.length * 12 + 16;
+      if (p.x < 6 || p.y < 12 || p.x > size.x - 6 || p.y > size.y - 26) continue;
+      const left = p.x + w > size.x - 4, x = left ? p.x - w : p.x - 8, b = [x - 4, p.y - 14, x + w + 12, p.y + 14];
+      if (!c.home && taken.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
+      taken.push(b);
+      L.marker([c.lat, c.lon], { pane: "wxnames", interactive: false, keyboard: false, icon: L.divIcon({ className: `wx-city${c.home ? " home" : ""}${left ? " left" : ""}`, iconSize: [0, 0], html: `<i></i><span>${esc(c.name)}</span>` }) }).addTo(names);
+      if (++n > 22) break;
+    }
   }
   let region = null, box = null, old = null, moved;   // region = NOAA mosaic in use, null for RainViewer; old = picture kept up while its replacement loads
   const drop = f => { if (f && f.layer) { f.layer.remove(); if (f.url) URL.revokeObjectURL(f.url); } };
@@ -367,8 +448,8 @@
     frames.forEach(f => { if (f !== old) drop(f); }); frames = times.map(() => ({}));
   }
   const usRegion = () => { const c = map.getCenter(); return isUS() ? GTPRadar.regionOf(c.lat, c.lng) || GTPRadar.regionOf(st.loc.lat, st.loc.lon) : null; };
-  function viewBox() {   // the visible map plus a margin for dragging. The radar's own detail is about 1 km, so no more pixels than zoom 7 has.
-    const s = map.getSize(), pad = s.multiplyBy(.15), k = Math.max(1, 2 ** (map.getZoom() - 7)), crs = L.CRS.EPSG3857;
+  function viewBox() {   // the visible map plus a margin for dragging. The radar's own detail is about 1 km, so no more pixels than zoom 7 has, and never finer than the map's own fat pixels.
+    const s = map.getSize(), pad = s.multiplyBy(.15), k = Math.max(2, 2 ** (map.getZoom() - 7)), crs = L.CRS.EPSG3857;
     const nw = crs.project(map.containerPointToLatLng(pad.multiplyBy(-1))), se = crs.project(map.containerPointToLatLng(s.add(pad)));
     return { x0: nw.x, x1: se.x, y0: se.y, y1: nw.y, w: Math.max(2, Math.round(s.x * 1.3 / k)), h: Math.max(2, Math.round(s.y * 1.3 / k)), bounds: L.latLngBounds(crs.unproject(nw), crs.unproject(se)) };
   }
@@ -406,27 +487,27 @@
     if (!fr.ready) fr.ready = reg ? GTPRadar.frame(reg, times[i], box).then(r => {
       if (mine !== gen) { URL.revokeObjectURL(r.url); return; }
       fr.url = r.url; legend(MRMS, !r.ice);
-      fr.layer = L.imageOverlay(r.url, box.bounds, { opacity: i === cur ? .8 : 0, attribution: 'Radar by <a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a>' }).addTo(map);
+      fr.layer = L.imageOverlay(r.url, box.bounds, { className: "wx-px", opacity: i === cur ? 1 : 0, attribution: 'Radar by <a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a>' }).addTo(map);
       if (i === cur) dropOld();
     }).catch(() => {
       if (mine !== gen) return;
       if (frames.some(f => f.layer)) { fr.ready = null; if (i === cur) dropOld(); }   // one bad moment: try it again next time it's shown
       else if (i === cur) newList(true);
     }) : new Promise(ok => {
-      fr.layer = L.tileLayer(times[i].url + "/256/{z}/{x}/{y}/2/1_1.png", { opacity: 0, maxNativeZoom: 7, attribution: 'Weather data by <a href="https://www.rainviewer.com/">RainViewer</a>' });
+      fr.layer = retro.rain(times[i].url);
       fr.layer.once("load", ok); setTimeout(ok, 6000); fr.layer.addTo(map);
     });
     return fr.ready;
   }
   function showFrame(i) {
     cur = i; $("wx-time").value = i; loadFrame(i);
-    frames.forEach((f, n) => { if (f.layer) f.layer.setOpacity(n === i ? .8 : 0); });
+    frames.forEach((f, n) => { if (f.layer) f.layer.setOpacity(n === i ? 1 : 0); });
     $("wx-stamp").textContent = new Date(times[i].t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   }
   function stopAnim() { clearTimeout(playing); playing = null; $("wx-anim").textContent = "▶ PLAY"; }
   async function play() {
     const mine = gen; if (!times.length) return;
-    $("wx-anim").textContent = "⏸ PAUSE"; const me = playing = setTimeout(() => {}, 0);
+    $("wx-anim").textContent = "PAUSE"; const me = playing = setTimeout(() => {}, 0);
     await Promise.all(times.map((_, i) => loadFrame(i)));
     if (mine !== gen || playing !== me) return;
     const step = () => { showFrame((cur + 1) % times.length); playing = setTimeout(step, cur === times.length - 1 ? 1500 : 500); };
@@ -437,7 +518,7 @@
 
   // ---------- start ----------
   document.addEventListener("gtp:unlocks", show);   // code redeemed, or an account synced
-  const fresh = () => { if (!document.hidden && st.loc && st.view === "weather" && GTP.hasUnlock("page:weather")) { loadWeather(); if (map && !playing) startRadar(); } };
+  const fresh = () => { if (!document.hidden && st.loc && st.view === "weather" && GTP.hasUnlock("page:weather")) { loadAlerts(); loadWeather(); if (map && !playing) startRadar(); } };
   setInterval(fresh, 60000);   // each part only reloads once it's old enough
   document.addEventListener("visibilitychange", fresh);
   document.addEventListener("DOMContentLoaded", show);

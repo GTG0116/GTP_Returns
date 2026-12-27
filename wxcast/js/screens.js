@@ -119,14 +119,17 @@ function drawRadar(kind, t) {
   const n = v.frames.length, i = n ? Math.min(n - 1, Math.floor(t * 2.5) % (n + 4)) : 0, fr = v.frames[i];
   if (fr) big(fr.img);
   if (v.base) big(v.base.lines);
+  const wide = kind === 'national', warn = wide ? null : warningLayer(v);   // no warnings on the national map: too many to read
+  if (warn) big(warn.img);
+  const key = wide ? [] : WARN.state === 'error' ? [{ name: 'WARNINGS OFFLINE', col: COL.red }] : warn.kinds;
   c.save(); c.beginPath(); c.rect(x0, y0, MW * 2, VH); c.clip();
-  for (const a of liveAlerts()) if (a.geom?.type === 'Polygon') {   // warning polygons
+  if (!wide) for (const a of liveAlerts()) if (a.tier && a.geom?.type === 'Polygon') {   // this place's advisories and such; warnings are drawn above
     const p = a.geom.coordinates[0].map(([lo, la]) => { const [u, w] = toMap(v.box, la, lo); return [u, w - off]; });
     for (let j = 1; j < p.length; j++) { const [ax, ay] = p[j - 1], [bx, by] = p[j], s = Math.min(600, Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay)))); for (let q = 0; q <= s; q++) R(x0 + 2 * Math.round(ax + (bx - ax) * q / s), y0 + 2 * Math.round(ay + (by - ay) * q / s), 2, 2, TIERCOL[a.tier].hi); }
   }
-  if (v.lvis !== vis) {
-    v.lvis = vis;
-    const boxes = [[0, 0, 190, 26]], at = (la, lo) => { const [u, w] = toMap(v.box, la, lo); return [u, w - off]; }, [hx, hy] = at(loc.lat, loc.lon);
+  if (v.lvis !== vis + ':' + key.length) {
+    v.lvis = vis + ':' + key.length;
+    const boxes = [[0, 0, 190, 26], ...(key.length ? [[0, VH - key.length * 18 - 8, 262, VH]] : [])], at = (la, lo) => { const [u, w] = toMap(v.box, la, lo); return [u, w - off]; }, [hx, hy] = at(loc.lat, loc.lon);
     v.labels = [];
     for (const q of [{ name: loc.name, lat: loc.lat, lon: loc.lon, home: 1 }, ...CITIES]) {
       const [u, w] = at(q.lat, q.lon), nm = clean(q.name), tw = textW(nm, S), x = u * 2, y = w * 2;
@@ -144,10 +147,14 @@ function drawRadar(kind, t) {
     T(l.nm, x0 + l.lx, y - 7, S, l.home ? COL.yellow : COL.white);
   }
   c.restore();
+  if (key.length) {                                  // what the outlines mean
+    const h = key.length * 18 + 6, w = Math.max(...key.map(k => textW(k.name, S))) + 32, y = y0 + VH - h; R(x0, y, w, h, '#000');
+    key.forEach((k, i) => { R(x0 + 6, y + 6 + i * 18, 12, 10, k.col); R(x0 + 8, y + 8 + i * 18, 8, 6, '#000'); T(k.name, x0 + 24, y + 4 + i * 18, S, COL.white); });
+  }
   if (fr) { R(x0, y0, i === n - 1 ? 180 : 108, 24, '#000'); R(x0, y0 + 24, n * 8 + 6, 8, '#000'); T(fTime(fr.t), x0 + 8, y0 + 5, S, COL.yellow); if (i === n - 1) T('LATEST', x0 + 172, y0 + 5, S, COL.green, 1); for (let j = 0; j < n; j++) R(x0 + 4 + j * 8, y0 + 26, 6, 4, j <= i ? COL.yellow : '#404050'); }
   if (v.state === 'loading') { R(x0 + 164, y0 + 130, 280, 40, '#000'); T('ACQUIRING RADAR' + '.'.repeat(t * 3 % 4 | 0), x0 + 184, y0 + 140, M, COL.yellow); }
   if (v.state === 'error') { R(x0 + 134, y0 + 130, 340, 40, '#000'); T('RADAR FEED UNAVAILABLE', x0 + 304, y0 + 140, M, COL.yellow, .5); }
-  if (fr && !fr.n.some(q => q)) { R(x0 + 164, y0 + VH - 30, 280, 24, '#000'); T('NO PRECIPITATION FOUND', x0 + 304, y0 + VH - 25, S, COL.white, .5); }
+  if (fr && !fr.n.some(q => q)) { const nx = key.length ? MW * 2 - 284 : 164; R(x0 + nx, y0 + VH - 30, 280, 24, '#000'); T('NO PRECIPITATION FOUND', x0 + nx + 140, y0 + VH - 25, S, COL.white, .5); }
   const ly = y0 + VH + 6;
   R(12, ly, 616, 28, '#a8a8b8'); R(14, ly + 2, 614, 26, '#000');
   let x = 24;

@@ -41,10 +41,12 @@ const loadAtlas = () => atlasP ??= getJSON('https://cdn.jsdelivr.net/npm/us-atla
   const { scale: [sx, sy], translate: [tx, ty] } = t.transform;
   const arcs = t.arcs.map(a => { let x = 0, y = 0; return a.map(([dx, dy]) => [mx((x += dx) * sx + tx), my((y += dy) * sy + ty)]); });
   const used = o => { const s = new Set(); (function walk(a) { Array.isArray(a) ? a.forEach(walk) : s.add(a < 0 ? ~a : a); })(o.geometries.map(g => g.arcs)); return [...s]; };
+  const county = new Map();              // FIPS code -> [x0, y0, x1, y1], to tell which warnings are near the map
+  for (const g of t.objects.counties.geometries) { const b = [1e9, 1e9, -1e9, -1e9]; for (const i of (g.arcs || []).flat(9)) for (const [x, y] of arcs[i < 0 ? ~i : i]) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } county.set(String(g.id).padStart(5, '0'), b); }
   const rings = [];
   for (const g of t.objects.nation.geometries) for (const p of g.type === 'Polygon' ? [g.arcs] : g.arcs) for (const r of p)
     rings.push(r.flatMap(i => i < 0 ? [...arcs[~i]].reverse() : arcs[i]));
-  return { arcs, counties: used(t.objects.counties), states: used(t.objects.states), rings };
+  return { arcs, county, counties: used(t.objects.counties), states: used(t.objects.states), rings };
 }).catch(e => { atlasP = null; throw e; });
 function layer(b, col, draw) {         // draw with canvas paths, then threshold to hard pixels
   const k = mk(MW, MH), g = k.getContext('2d', { willReadFrequently: true });
@@ -169,10 +171,71 @@ function compose(type, ref, temp) {
   return { img: k, n };
 }
 
+/* ---------- weather warnings on the regional and local maps ---------- */
+// Every National Weather Service warning in view, not just the ones for the chosen place. Checked once a minute while a radar screen is on or up next.
+const WARNKINDS = [                      // drawn in this order, so the most urgent ends up on top
+  { name: 'OTHER WARNING', col: '#d8a070', re: /./ }, { name: 'WINTER WARNING', col: '#c880ff', re: /snow|winter|blizzard|ice storm|freez|cold/i }, { name: 'WIND WARNING', col: '#ff9020', re: /wind|dust|hurricane|typhoon|tropical|marine/i },
+  { name: 'FLOOD WARNING', col: '#20b890', re: /flood|surge/i }, { name: 'FLASH FLOOD WARNING', col: '#40ffe0', re: /flash flood/i }, { name: 'T-STORM WARNING', col: '#ffe000', re: /thunderstorm/i }, { name: 'TORNADO WARNING', col: '#ff3030', re: /tornado/i }];
+const WARNEVENTS = 'Tornado,Severe Thunderstorm,Flash Flood,Flood,Snow Squall,Special Marine,Extreme Wind,Dust Storm,Blowing Dust,Blizzard,Ice Storm,Winter Storm,Lake Effect Snow,High Wind,Hurricane,Typhoon,Tropical Storm,Storm Surge,Coastal Flood,Lakeshore Flood,Extreme Heat,Extreme Cold,Freeze,Red Flag,High Surf,Avalanche,Tsunami,Ashfall'
+  .split(',').map(e => e + ' Warning').join();
+const WARN = { list: [], at: 0, rev: 0, state: 'loading' }, zones = new Map();   // rev goes up whenever the picture needs redrawing
+const kindOfWarning = ev => WARNKINDS.reduce((k, w, i) => w.re.test(ev) ? i : k, 0);
+// GeoJSON -> list of rings in map metres
+const ringsOf = g => !g ? [] : g.type === 'GeometryCollection' ? g.geometries.flatMap(ringsOf) : (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []).flatMap(p => p.map(r => r.map(([lo, la]) => [mx(lo), my(la)])));
+function boundsOf(rings) { const b = [1e9, 1e9, -1e9, -1e9]; for (const r of rings) for (const [x, y] of r) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } return b; }
+const touches = (b, v) => b[0] < v.x1 && b[2] > v.x0 && b[1] < v.y1 && b[3] > v.y0;
+async function loadWarnings() {
+  if (WARN.busy || Date.now() - WARN.at < 6e4) return;
+  WARN.busy = true;
+  try {
+    const j = await getJSON(`${NWS}/alerts/active?status=actual&event=${encodeURIComponent(WARNEVENTS)}`);
+    WARN.list = j.features.filter(f => f.properties.messageType !== 'Cancel').map(f => {
+      const p = f.properties, rings = ringsOf(f.geometry);
+      return { kind: kindOfWarning(p.event), end: Date.parse(p.ends || p.expires), rings, b: boundsOf(rings), same: (p.geocode?.SAME || []).map(s => s.slice(1)), zones: p.affectedZones || [] };
+    });
+    WARN.state = 'ok'; WARN.rev++;
+  } catch (e) { console.warn('warnings', e); WARN.state = 'error'; WARN.rev++; }
+  WARN.at = Date.now(); WARN.busy = false;
+  fetchZones();
+}
+// Wide warnings (winter storm, high wind...) only name their forecast zones. Get the outlines of the ones near the map; they never change, so once is enough.
+async function fetchZones() {
+  const a = await loadAtlas().catch(() => null), v = viewBox('regional'); if (!a) return;
+  const want = WARN.list.filter(w => !w.rings.length && w.same.some(s => a.county.has(s) && touches(a.county.get(s), v))).flatMap(w => w.zones).filter((z, i, l) => !zones.has(z) && l.indexOf(z) === i).slice(0, 120);
+  want.forEach(z => zones.set(z, []));
+  const next = async () => { for (let z; z = want.shift();) try { zones.set(z, ringsOf((await getJSON(z)).geometry)); WARN.rev++; } catch { zones.delete(z); } };
+  await Promise.all(Array.from({ length: 6 }, next));
+}
+// one picture per map: each kind's areas are merged and only the outer edge is drawn, with a black rim to stand out on the rain colours
+function warningLayer(v) {
+  const minute = Math.floor(Date.now() / 6e4), key = WARN.rev + ':' + minute;
+  if (v.warn?.key === key) return v.warn;
+  const img = mk(MW, MH), g = img.getContext('2d'), kinds = [], now = Date.now();
+  WARNKINDS.forEach((kind, n) => {
+    const rings = WARN.list.filter(w => w.kind === n && w.end > now).flatMap(w => w.rings.length ? touches(w.b, v.box) ? w.rings : [] : w.zones.flatMap(z => zones.get(z) || []));
+    if (!rings.length) return;
+    const k = mk(MW, MH), q = k.getContext('2d', { willReadFrequently: true });
+    q.beginPath(); for (const r of rings) { r.forEach(([x, y], i) => { const u = (x - v.box.x0) / v.box.w * MW, w = (v.box.y1 - y) / v.box.h * MH; i ? q.lineTo(u, w) : q.moveTo(u, w); }); q.closePath(); }
+    q.fill(); q.lineWidth = 1.5; q.stroke();
+    const px = q.getImageData(0, 0, MW, MH), d = px.data, on = new Uint8Array(MW * MH), col = hex(kind.col); let any = false;
+    for (let p = 0; p < on.length; p++) on[p] = d[p * 4 + 3] > 110;
+    const at = (x, y) => x < 0 || y < 0 || x >= MW || y >= MH ? 2 : on[y * MW + x];   // 2 = off the map: no edge there
+    d.fill(0);
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+      const p = y * MW + x, near = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)];
+      if (on[p] ? near.includes(0) : near.includes(1)) { const i = p * 4; if (on[p]) { d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; any = true; } d[i + 3] = 255; }
+    }
+    if (!any) return;
+    q.putImageData(px, 0, 0); g.drawImage(k, 0, 0); kinds.unshift(kind);
+  });
+  return v.warn = { key, img, kinds };
+}
+
 const radars = {};                     // key -> { state, box, base, frames, ice, at }
 function radarView(kind) {
   const reg = kind === 'national' ? 'conus' : radarRegion(loc);
   if (!reg) return { state: 'none' };
+  if (kind !== 'national') loadWarnings();
   const key = kind === 'national' ? kind : `${kind}:${loc.lat},${loc.lon}`;
   let v = radars[key];
   if (!v) {

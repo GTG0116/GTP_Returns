@@ -6,7 +6,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 function show(i, user) {
   prev.getContext('2d').drawImage(scr, 0, 0); fade = calm.matches ? 1 : 0;
-  cur = (i + SCREENS.length) % SCREENS.length; elapsed = 0;
+  cur = (i + SCREENS.length) % SCREENS.length; elapsed = 0; voice.visit++;
   if (wx) SCREENS[cur].enter?.();
   if (user) audio.blip();
   document.querySelectorAll('[data-ch]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.ch === cur));
@@ -31,11 +31,11 @@ function frame(now) {
       fade += dt / .45; const p = prev;
       order.forEach((o, i) => { if (o > fade) { const x = i % 40 * 16, y = (i / 40 | 0) * 16; if (y < BOT) c.drawImage(p, x, y, 16, 16, x, y, 16, 16); } });
     }
-    bottomBar(dt, t); nowPlaying();
+    bottomBar(dt, t); nowPlaying(); voice.watch();
     if (paused && t % 1.2 < .8) { R(528, 80, 96, 22, '#000'); T('PAUSED', 576, 84, S, COL.yellow, .5); }
     if (!paused) {
       elapsed += dt;
-      if (elapsed > s.dur() && (!(s.done && liveAlerts().length) || s.done()) && $('tuner').hidden) step(1);
+      if (elapsed > s.dur() && (!(s.done && liveAlerts().length) || s.done()) && !voice.busy && $('tuner').hidden) step(1);   // let the voice finish first
     } else if (/regional|local$|national/.test(s.id)) elapsed += dt;   // keep the radar loop moving while paused
   }
   present();
@@ -57,8 +57,15 @@ function resize() {
 new ResizeObserver(resize).observe(view); resize();
 
 /* ---------- data refresh ---------- */
-let announced = '';
-function announce() {                    // screen-reader mirror of the alert list
+let announced = '', known = null;          // known = alerts already seen for this place; null until the first good answer, which counts as "already there"
+function spotNew() {
+  if (alerts.state !== 'ok') return;
+  const list = liveAlerts(), fresh = known ? list.filter(a => !known.has(alertKey(a))) : [];
+  known ??= new Set(); list.forEach(a => known.add(alertKey(a)));
+  if (fresh.length) voice.newAlerts(fresh);
+}
+function announce() {                    // after every check: sound for new alerts, and a screen-reader mirror of the list
+  spotNew();
   const s = liveAlerts().map(a => `${a.event} until ${fTime(a.end)}`).join('. ');
   if (s !== announced) $('live').textContent = announced = s;
 }
@@ -76,6 +83,7 @@ async function refresh() {
 }
 async function tune(place) {
   loc = place; store.set('loc', loc); wx = null; failed = false; alerts = { state: 'loading', list: [] };
+  known = null; voice.hush(); WARN.at = 0;
   AL.key = ''; crawl.id = ''; crawl.i = 0; closeTuner(); show(0);
   await refresh();
 }
@@ -94,12 +102,13 @@ function paint(el, text, sz = S, col = INK) {
 SCREENS.forEach((s, i) => { const b = document.createElement('button'); b.dataset.ch = i; paint(b, s.label); b.onclick = () => show(i, true); $('channels').append(b); });
 const btn = (id, label, fn) => { paint($(id), label); $(id).onclick = fn; };
 const pause = () => { paused = !paused; paint($('pause'), paused ? 'PLAY' : 'PAUSE'); audio.blip(660); tellPage(); };
-const onTrack = () => { paint($('music'), audio.on ? 'MUSIC ON' : 'MUSIC OFF'); paint($('track'), `TRACK ${audio.idx + 1}/${TRACKS.length}`); $('track').title = 'Next track. Now: ' + audio.track.name.toLowerCase(); tellPage(); };
+const onTrack = () => { paint($('music'), audio.on ? 'MUSIC ON' : 'MUSIC OFF'); paint($('voice'), voice.on ? 'VOICE ON' : 'VOICE OFF'); paint($('track'), `TRACK ${audio.idx + 1}/${TRACKS.length}`); $('track').title = 'Next track. Now: ' + audio.track.name.toLowerCase(); tellPage(); };
 const music = () => { audio.toggle(); onTrack(); };
+const talk = () => { voice.toggle(); onTrack(); };
 const nextTrack = () => { audio.skip(); onTrack(); };
 const full = () => document.fullscreenElement ? document.exitFullscreen() : $('tv').requestFullscreen?.();
 btn('prev', '◀ PREV', () => step(-1, true)); btn('next', 'NEXT ▶', () => step(1, true)); btn('pause', 'PAUSE', pause);
-btn('music', 'MUSIC OFF', music); btn('track', 'TRACK', nextTrack); onTrack(); btn('full', 'FULLSCREEN', full);
+btn('music', 'MUSIC OFF', music); btn('voice', 'VOICE', talk); btn('track', 'TRACK', nextTrack); onTrack(); btn('full', 'FULLSCREEN', full);
 btn('loc', 'LOCATION', () => $('tuner').hidden ? openTuner() : closeTuner());
 btn('units', '°' + units, () => { units = units === 'F' ? 'C' : 'F'; store.set('units', units); paint($('units'), '°' + units); fcKey = AL.key = ''; if (wx) refresh(); });
 btn('crt', crt ? 'CRT ON' : 'CRT OFF', () => { crt = !crt; store.set('crt', crt); paint($('crt'), crt ? 'CRT ON' : 'CRT OFF'); tellPage(); });
@@ -112,7 +121,7 @@ addEventListener('keydown', e => {
   else if (al && k === 'arrowdown') alScroll(52); else if (al && k === 'arrowup') alScroll(-52);
   else if (al && k === 'pagedown') alJump(1); else if (al && k === 'pageup') alJump(-1);
   else if (k === ' ' && e.target.tagName !== 'BUTTON') pause();
-  else if (k === 'l') openTuner(); else if (k === 'm') music(); else if (k === 'n') nextTrack(); else if (k === 'f') full(); else return;
+  else if (k === 'l') openTuner(); else if (k === 'm') music(); else if (k === 'n') nextTrack(); else if (k === 'v') talk(); else if (k === 'f') full(); else return;
   e.preventDefault();
 });
 const onAlerts = () => wx && SCREENS[cur].id === 'alerts' && AL.h;
@@ -153,5 +162,6 @@ $('chase').onclick = async () => {
   try { const p = await findAlertPlace(); p ? tune(p) : say('NO LAND ALERTS FOUND', COL.orange); } catch { say('ALERT FEED UNAVAILABLE', COL.orange); }
 };
 
+if (voice.on) audio.ready();
 show(0); refresh(); requestAnimationFrame(frame);
 if (!EMBED && !store.get('loc')) openTuner();

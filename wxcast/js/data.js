@@ -127,8 +127,10 @@ const TIERCOL = [{ bg: '#b00c0c', hi: '#ff5040', dk: '#600404' }, { bg: '#b84800
 const reflow = s => clean(s).replace(/\r/g, '').split(/\n\s*\n/).map(p => p.replace(/\n(?!\s*[-*•])\s*/g, ' ').trim()).filter(Boolean);
 function parseAlert(f) {
   const p = f.properties;
-  return { id: p.id, event: p.event, tier: tier(p.event), sev: SEV[p.severity] ?? 4, area: p.areaDesc, sender: p.senderName, head: p.parameters?.NWSheadline?.[0] || p.headline || '', start: Date.parse(p.onset || p.effective), end: Date.parse(p.ends || p.expires), exp: Date.parse(p.expires), paras: reflow(p.description || ''), instr: reflow(p.instruction || ''), geom: f.geometry };
+  return { id: p.id, vtec: p.parameters?.VTEC?.[0] || '', event: p.event, tier: tier(p.event), sev: SEV[p.severity] ?? 4, area: p.areaDesc, sender: p.senderName, head: p.parameters?.NWSheadline?.[0] || p.headline || '', start: Date.parse(p.onset || p.effective), end: Date.parse(p.ends || p.expires), exp: Date.parse(p.expires), paras: reflow(p.description || ''), instr: reflow(p.instruction || ''), geom: f.geometry };
 }
+// Updates to an alert come with a new id, but keep the same office, type and number, so this tells a truly new alert from an update
+const alertKey = a => a.vtec ? a.vtec.split('.').slice(2, 6).join('.') : a.event + '|' + a.sender;
 async function fetchAlerts(l) {
   const j = await getJSON(`${NWS}/alerts/active?status=actual&point=${l.lat.toFixed(4)},${l.lon.toFixed(4)}`, 3);
   return j.features.filter(f => f.properties.messageType !== 'Cancel').map(parseAlert).sort((a, b) => a.tier - b.tier || a.sev - b.sev || a.start - b.start);

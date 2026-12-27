@@ -59,40 +59,53 @@
             <button class="btn" id="wx-next" aria-label="Next screen">⏭</button>
             <button class="btn big" id="wx-fs">⛶ FULLSCREEN</button>
             <button class="btn" id="wx-music">🎵 MUSIC ON</button>
+            <button class="btn" id="wx-voice" title="Announcer and alert tone (experimental)">🗣 VOICE ON</button>
             <button class="btn" id="wx-track" style="display:none">NEXT TRACK</button>
             <button class="btn" id="wx-crt">📺 CRT LINES OFF</button>
           </div>
           <p class="play-tip" id="wx-star-note"></p>
         </div>
 
-        <div id="wx-weather">
-          <section class="spanel">
-            <div class="wx-head"><h2>CURRENT CONDITIONS</h2><button class="btn wx-auto" id="wx-units"></button></div>
-            <div id="wx-now" aria-live="polite"></div>
-          </section>
-          <section class="spanel"><h2>NEXT 24 HOURS</h2><div class="wx-hours" id="wx-hours" tabindex="0"></div></section>
-          <section class="spanel"><h2>7-DAY FORECAST</h2><p class="sp-note" id="wx-from"></p><div id="wx-days"></div></section>
-          <section class="spanel">
-            <h2 class="wx-h">RADAR</h2>
-            <div class="wx-map" id="wx-map"></div>
-            <div class="wx-play">
-              <button class="btn wx-auto" id="wx-anim">▶ PLAY</button>
-              <input type="range" id="wx-time" min="0" max="6" value="6" aria-label="Radar time">
-              <span id="wx-stamp"></span>
-            </div>
-            <div class="wx-legend" id="wx-legend"></div>
-            <p class="sp-note" id="wx-radar-note"></p>
-          </section>
+        <div id="wx-weather" class="wxr">
+          <div class="wxr-bar">
+            <canvas class="wx-ic" width="32" height="28" data-k="few" data-n="" aria-hidden="true"></canvas>
+            <div class="wxr-logo" aria-hidden="true">GTP<br><b>WXCAST</b></div>
+            <div class="wxr-title">LOCAL WEATHER<span id="wx-bar-place"></span></div>
+            <div class="wxr-clock" id="wx-clock"></div>
+          </div>
+          <div class="wxr-body">
+            <section class="spanel" id="wx-alert-box"><h2>ALERTS <span id="wx-alert-n"></span></h2><div id="wx-alerts" aria-live="polite"></div></section>
+            <section class="spanel">
+              <div class="wx-head"><h2>CURRENT CONDITIONS</h2><button class="btn wx-auto" id="wx-units"></button></div>
+              <div id="wx-now" aria-live="polite"></div>
+            </section>
+            <section class="spanel"><h2>NEXT 24 HOURS</h2><div class="wx-hours" id="wx-hours" tabindex="0"></div></section>
+            <section class="spanel"><h2>7-DAY FORECAST</h2><p class="sp-note" id="wx-from"></p><div id="wx-days"></div></section>
+            <section class="spanel">
+              <h2 class="wx-h">PRECIP RADAR</h2>
+              <div class="wx-map" id="wx-map"></div>
+              <div class="wx-play">
+                <button class="btn wx-auto" id="wx-anim">▶ PLAY</button>
+                <input type="range" id="wx-time" min="0" max="6" value="6" aria-label="Radar time">
+                <span id="wx-stamp"></span>
+              </div>
+              <div class="wx-legend" id="wx-legend"></div>
+              <p class="sp-note" id="wx-radar-note"></p>
+            </section>
+          </div>
         </div>
       </div>
     </div>
-    <p class="stats-foot">Your location is saved in this browser only. Forecast by the <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> in the US and <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> elsewhere. US radar by <a href="https://www.nssl.noaa.gov/projects/mrms/" target="_blank" rel="noopener">NOAA MRMS</a>. Outside the US the channel is <a href="https://github.com/mwood77/ws4kp-international" target="_blank" rel="noopener">WeatherStar 4000+ International</a>. Not affiliated with The Weather Channel, and not for safety decisions.</p>
+    <p class="stats-foot">Your location is saved in this browser only. Forecast by the <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> in the US and <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> elsewhere. US radar by <a href="https://www.nssl.noaa.gov/projects/mrms/" target="_blank" rel="noopener">NOAA MRMS</a>. Map by <a href="https://earthdata.nasa.gov/gibs" target="_blank" rel="noopener">NASA</a> and <a href="https://basemap.nationalmap.gov/" target="_blank" rel="noopener">USGS</a>. Outside the US the channel is <a href="https://github.com/mwood77/ws4kp-international" target="_blank" rel="noopener">WeatherStar 4000+ International</a>. Not affiliated with The Weather Channel, and not for safety decisions.</p>
   </main>
 
   <footer>
     Game files from the <a href="https://docs.google.com/document/d/1_FmH3BlSBQI7FGgAQL59-ZPe8eCxs35wel6JUyVaG8Q/" target="_blank" rel="noopener">Ultimate Game Stash</a>. All games belong to their original creators.
   </footer>
+  <script src="wxcast/js/gfx.js"></script>
+  <script src="wxcast/js/cities.js"></script>
   <script src="js/radar.js"></script>
+  <script src="js/radar-map.js"></script>
   <script src="js/weather.js"></script>
 </body>
 </html>

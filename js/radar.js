@@ -88,7 +88,7 @@ window.GTPRadar = (function () {
     }
     // look at each pixel's neighbors: drop lone specks, close pinholes, settle ragged edges between types, and smooth the strength
     const k = document.createElement("canvas"), ctx = k.getContext("2d"); k.width = w; k.height = h;
-    const im = ctx.createImageData(w, h), out = im.data, votes = [0, 0, 0, 0];
+    const im = ctx.createImageData(w, h), out = im.data, votes = [0, 0, 0, 0], drawn = new Uint8Array(N);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const p = y * w + x; let cells = 0, sum = 0, wt = 0; votes.fill(0);
       for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) {
@@ -99,8 +99,10 @@ window.GTPRadar = (function () {
       if (ty[p] ? cells < 2 : cells < 5) continue;
       const t = votes[RAIN] >= votes[SNOW] && votes[RAIN] >= votes[ICE] ? RAIN : votes[SNOW] >= votes[ICE] ? SNOW : ICE, dbz = Math.max(sum / wt, z[p] - 5);
       let b = 0; for (const s of STEPS[t]) if (dbz >= s) b++;
-      const c = RGB[t][b], o = p * 4; out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
+      const c = RGB[t][b], o = p * 4; drawn[p] = 1; out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
     }
+    // a dark rim on the lower right lifts it off the map, like on the retro channel
+    for (let p = w + 1; p < N; p++) if (!drawn[p] && p % w && (drawn[p - 1] || drawn[p - w] || drawn[p - w - 1])) out[p * 4 + 3] = 150;
     ctx.putImageData(im, 0, 0);
     return k;
   }

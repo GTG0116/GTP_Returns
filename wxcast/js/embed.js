@@ -12,13 +12,32 @@ const EMBED = (() => {
   addEventListener('keydown', e => { if (e.key.toLowerCase() === 'l') e.stopImmediatePropagation(); }, true);   // the page picks the place
   return { outside: false };
 })();
+// Browsers keep sound off until the first click or key press, so music that was left on last time starts out silent. Every click and key tries to start it.
+// If the very click that got the sound going was on the music button (or was the M key), the music must stay on instead of being switched off.
+let woke = false;
+const silent = () => document.readyState === 'complete' && (audio.on || voice.on) && !!audio.syn && audio.syn.ctx.state !== 'running';
+const wake = first => {                      // first = the start of a click, tap or key press. Taps only count as one when the finger lifts, so the page calls this for both ends.
+  if (first) woke = silent();
+  if (silent()) audio.syn.ctx.resume().then(tellPage, () => {});
+};
+if (EMBED) {
+  for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => wake(true), true);
+  for (const k of ['pointerup', 'click']) addEventListener(k, () => wake(false), true);
+  addEventListener('keydown', e => { if (woke && (audio.on && e.key.toLowerCase() === 'm' || voice.on && e.key.toLowerCase() === 'v')) { woke = false; e.stopImmediatePropagation(); } }, true);
+}
 if (EMBED) window.WX = {
   onchange: null, onoutside: null,           // set by the page
   channels: () => SCREENS.map((s, i) => ({ label: s.label, on: i === cur })),
-  show: i => show(i, true), step: d => step(d, true), pause: () => pause(), music: () => music(), nextTrack: () => nextTrack(),
+  show: i => show(i, true), step: d => step(d, true), pause: () => pause(), music: () => {
+    if (woke && audio.on) { woke = false; return tellPage(); }
+    music();
+  },
+  voice: () => { if (woke && voice.on) { woke = false; return tellPage(); } talk(); },
+  quiet: () => { woke = false; voice.resting = true; voice.hush(); if (audio.on) music(); },    // the page is showing something else
+  back: () => { voice.resting = false; tellPage(); }, nextTrack: () => nextTrack(),
   crt: () => $('crt').click(),
-  get paused() { return paused; }, get musicOn() { return audio.on; }, get crtOn() { return crt; }, get track() { return audio.track.name; },
+  get paused() { return paused; }, get musicOn() { return audio.on; }, get voiceOn() { return voice.on; }, get crtOn() { return crt; }, get track() { return audio.track.name; },
   get outside() { return EMBED.outside; },
-  wake: () => { if (audio.on) audio.syn.ctx.resume(); }   // browsers hold sound back until the first click
+  wake, get silent() { return silent(); }     // silent = on, but the browser hasn't allowed sound yet
 };
 const tellPage = () => { if (EMBED) window.WX.onchange?.(); };

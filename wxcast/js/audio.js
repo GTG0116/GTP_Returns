@@ -103,9 +103,15 @@ class Synth {
 const audio = {
   on: false, idx: store.get('track', 0) % TRACKS.length, n: 0, next: 0, since: -1e9,
   get track() { return TRACKS[this.idx]; },
+  ready() {                              // the sound system, made on first use. js/voice.js uses it too
+    if (!this.syn) {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)(); this.syn = new Synth(ctx);
+      ctx.onstatechange = () => { if (ctx.state === 'running') this.since = performance.now(); tellPage(); };   // show "now playing" once it can be heard
+    }
+    return this.syn.ctx;
+  },
   start() {
-    if (!this.syn) this.syn = new Synth(new (window.AudioContext || window.webkitAudioContext)());
-    this.syn.ctx.resume(); this.on = true; this.cue();
+    this.ready().resume(); this.on = true; this.cue();
     clearInterval(this.timer); this.timer = setInterval(() => this.fill(), 120);
   },
   cue() { this.n = 0; this.syn.solo = undefined; this.next = this.syn.ctx.currentTime + .25; this.since = performance.now(); store.set('track', this.idx); },

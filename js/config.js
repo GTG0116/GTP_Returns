@@ -23,6 +23,7 @@ window.SITE = {
     NEWYEARS2027: { theme: "newyears" },
     WINTER27: { theme: "winter" },
     WORLDJUNIOR27: { theme: "worldjuniors" },   // players pick a country in Settings (COUNTRIES in js/common.js)
+    RETRO: { theme: "retro" },
     WEATHERCHANNEL: { page: "weather" }
   },
 
