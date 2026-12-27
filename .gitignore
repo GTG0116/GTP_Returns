@@ -1,5 +1,7 @@
 # local test database and tools
 .wrangler/
 node_modules/
+# secret keys for testing on your computer
+.dev.vars*
 # database exports contain every account
 gtp-accounts*.sql

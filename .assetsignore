@@ -4,6 +4,7 @@
 .assetsignore
 .claude
 .wrangler
+.dev.vars*
 node_modules
 worker
 wrangler.jsonc

@@ -753,7 +753,8 @@
     track("claim", "christmas"); track("theme", "christmas");
   }
   // ---------- redeem codes (codes live in js/config.js; rewards are kept forever in gtp-unlocks) ----------
-  const PAGES = { weather: { name: "Weather Channel", url: "weather.html", icon: "📺", home: "wx-app" } };   // pages a code can unlock (saved as "page:<key>"); home = an id only that page has
+  const PAGES = { weather: { name: "Weather Channel", url: "weather.html", icon: "📺", home: "wx-app" },
+    news: { name: "Local News", url: "news.html", icon: "📰", home: "nw-app" } };   // pages a code can unlock (saved as "page:<key>"); home = an id only that page has
   function syncPages() {   // top bar + All Games links, only for unlocked pages
     document.querySelectorAll("[data-page]").forEach(e => e.remove());
     for (const [k, p] of Object.entries(PAGES)) {
@@ -774,7 +775,7 @@
       const p = PAGES[reward.page], had = hasUnlock("page:" + reward.page);
       addUnlock("page:" + reward.page); addUnlock("code:" + code); syncPages();
       track("claim", "page:" + reward.page);
-      return { ok: true, url: p.url, link: "Open " + p.name, msg: had ? `Already redeemed. The ${p.name} is in the top bar.` : `Code redeemed! The ${p.name} is now in the top bar.` };
+      return { ok: true, url: p.url, link: "Open " + p.name, msg: had ? `Already redeemed. ${p.name} is in the top bar.` : `Code redeemed! ${p.name} is now in the top bar.` };
     }
     if (!reward || !THEMES[reward.theme]) return { ok: false, msg: "That code isn't valid. Check the spelling and try again." };
     const k = reward.theme, name = plainName(k);

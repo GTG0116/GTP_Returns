@@ -54,6 +54,13 @@ Don't change the `gtp-accounts-v1` text or the `600000` in `js/account.js`, on a
 ### Test accounts on your computer
 `npx wrangler dev`, then open http://localhost:8787. It uses a throwaway database in `.wrangler/`.
 
+## Turn on Local News (one-time setup)
+The Local News page needs a free key from Currents, kept as a secret on Cloudflare. Never put it in the site's files: anyone could read it there.
+1. Sign up at https://currentsapi.services (free plan, no card) and copy your API key.
+2. Cloudflare dashboard → your Worker → **Settings** → **Variables and Secrets** → **Add** → type **Secret**, name `NEWS_KEY`, value = your key → **Deploy**.
+
+Until then the page says local news isn't set up. A clone of the site needs its own `NEWS_KEY` secret. To test on your computer, put `NEWS_KEY=your-key` in a file named `.dev.vars` (ignored by git and never served).
+
 ## Editing
 - `js/config.js` — site title, welcome text, email, panic-button sites, tab-cloak presets, header image.
 - `js/games.js` — the game list and categories.
@@ -88,6 +95,7 @@ Don't change the `gtp-accounts-v1` text or the `600000` in `js/account.js`, on a
   `WORLDJUNIOR27` → **World Juniors 2027** theme (a hockey rink with nets, boards and jersey stripes). Once it's on, Settings shows a flag picker for the 10 teams
   in the tournament; the flag, team colors, confetti and cheer change with it. Teams are `COUNTRIES` in `js/common.js`, flags are in `assets/flags/`.
   `WEATHERCHANNEL` → the **Weather Channel** page (below) instead of a theme.
+  `LOCALNEWS` → the **Local News** page (below).
   Codes are visible to anyone who reads the site's source.
 - **Weather Channel** (`weather.html`, logic in `js/weather.js`): unlocked by code; a link then shows in the top bar and All Games. Players type a city or ZIP or use
   their device location (saved in that browser as `gtp-weather`, never sent to the account), then switch between GTP WXCAST (the retro channel) and a normal weather view
@@ -101,6 +109,10 @@ Don't change the `gtp-accounts-v1` text or the `600000` in `js/account.js`, on a
   The announcer, alert tone and radar warnings were also added here, so copy them to that project before replacing files: `js/voice.js` (all new), and changes in `index.html`, `js/audio.js` (`ready`), `js/data.js` (`alertKey`), `js/main.js` (`voice`, `spotNew`), `js/radar.js` and `js/screens.js` (`WARN`, `warningLayer`).
   The voice is experimental: it uses meSpeak/eSpeak (GPL, from jsDelivr) and follows the music unless someone presses the voice button. Lines per screen are `LINES` in `js/voice.js`. Alerts are checked every minute; a new one plays three tones and is read out. It's US-only, so other countries embed
   `ws4kp-international` from its own site. Pages a code can unlock are `PAGES` in `js/common.js`.
+- **Local News** (`news.html`, logic in `js/news.js`): unlocked by code like the Weather Channel. Players pick a city or ZIP (it starts with their Weather Channel place if they have one; saved in that
+  browser as `gtp-news`) and see the past week's stories, newest first. With fewer than 8, stories from the whole state are added below. Stories open on the news outlet's own site.
+  The server (`news` in `worker/api.js`) asks Currents and saves each area's stories for 2 hours in the accounts database, so everyone in the same area shares one search. The free plan allows 250 searches a day;
+  the server stops at 240 (`NEWS_PER_DAY`) and shows saved stories after that. The location box is shared with the Weather Channel (`js/place.js`).
 - **Leaderboard themes**: **Top 5** (top 5 on any board), **Champion** (#1 on any board) and **Grand Champion** (#1 on all five boards at the same time).
   They only work while the player holds the place. The server checks on every sync (`placesOf` in `worker/api.js`), and someone who drops falls back to the best
   leaderboard theme they still have. A lost place can take a few minutes to show. Ties go to whoever has more play time, so each place has one player. The rules are `RANK_THEMES` in `js/common.js`.

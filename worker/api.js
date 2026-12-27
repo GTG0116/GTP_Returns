@@ -5,7 +5,9 @@
 // users.base + all their buckets, so two devices never overwrite each other and re-sending a sync is harmless.
 // When a login ends, its bucket is folded into users.base.
 //
-// Nothing here is tied to one site (no secret key, no domain name), so the database can be shared with or copied to a clone.
+// Also fetches stories for the Local News page (news.html), which needs a NEWS_KEY secret. Accounts don't use it.
+//
+// Nothing in accounts is tied to one site (no secret key, no domain name), so the database can be shared with or copied to a clone.
 
 import { randomName } from "./names.js";
 
@@ -26,7 +28,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS scores (user_id TEXT PRIMARY KEY, alias TEXT NOT NULL UNIQUE, time INTEGER NOT NULL DEFAULT 0,
      plays INTEGER NOT NULL DEFAULT 0, games INTEGER NOT NULL DEFAULT 0, achievements INTEGER NOT NULL DEFAULT 0, streak INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS pace (user_id TEXT PRIMARY KEY, data TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)`
+  `CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS news (k TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL)`
 ];
 
 // ---------- small helpers ----------
@@ -261,8 +264,63 @@ async function saveScores(db, userId, s) {   // returns the player's random name
   return null;   // practically impossible; the next sync tries again
 }
 
+// ---------- local news ----------
+// Stories come from Currents (currentsapi.services). Its free plan allows 250 requests a day for the whole site, so results are saved in the
+// database and shared by everyone who picks the same area. If the limit runs out or Currents is down, the last saved stories are shown.
+const NEWS_MS = 2 * 36e5, NEWS_PER_DAY = 240, NEWS_FEW = 8;   // NEWS_FEW: with fewer local stories than this, add ones from the whole state
+const readPlace = v => String(v || "").normalize("NFC").replace(/[^\p{L}\p{M}\p{N} .'’-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+
+async function askCurrents(key, words) {
+  const now = Date.now(), iso = t => new Date(t).toISOString().slice(0, 19) + "Z";
+  const q = new URLSearchParams({ keywords: words, language: "en", page_size: "30", start_date: iso(now - 7 * DAY + 6e4), end_date: iso(now) });   // the free plan searches 7 days at most
+  const r = await fetch("https://api.currentsapi.services/v1/search?" + q, { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(12000) });
+  if (!r.ok) throw new Error("Currents answered " + r.status);
+  const d = await r.json();
+  if (!Array.isArray(d.news)) throw new Error("Currents sent no list");
+  const seen = new Set(), out = [];
+  for (const n of d.news) {
+    const title = String(n.title || "").trim().slice(0, 250), id = title.toLowerCase(), t = Date.parse(String(n.published || "").replace(/^(\S+) (\S+) ([+-]\d\d):?(\d\d)$/, "$1T$2$3:$4"));
+    if (!title || seen.has(id) || !/^https?:\/\//i.test(n.url || "")) continue;
+    seen.add(id);
+    out.push({ title, url: n.url, text: String(n.description || "").trim().slice(0, 300), image: /^https:\/\//i.test(n.image || "") ? n.image : "", t: t || 0 });
+  }
+  return out.sort((a, b) => b.t - a.t);
+}
+async function newsFor(env, request, words) {   // { list, at }
+  const db = env.DB, k = words.toLowerCase(), now = Date.now();
+  const old = await db.prepare("SELECT data, at FROM news WHERE k = ?").bind(k).first();
+  if (old && now - old.at < NEWS_MS) return { list: parse(old.data) || [], at: old.at };
+  try {
+    await limit(db, "n:" + await ipOf(request), 60, DAY);   // so one person can't use up everyone's searches
+    await limit(db, "news", NEWS_PER_DAY, DAY);
+    const list = await askCurrents(env.NEWS_KEY, words);
+    await db.batch([db.prepare("INSERT INTO news (k, data, at) VALUES (?1, ?2, ?3) ON CONFLICT (k) DO UPDATE SET data = ?2, at = ?3").bind(k, JSON.stringify(list), now),
+      db.prepare("DELETE FROM news WHERE at < ?").bind(now - 7 * DAY)]);
+    return { list, at: now };
+  } catch (e) {
+    if (/no such table/i.test(String(e && e.message))) throw e;
+    if (!(e instanceof Fail)) console.error(e);
+    if (old) return { list: parse(old.data) || [], at: old.at };
+    if (e instanceof Fail) throw new Fail(429, "The news has hit its limit for now. Try again later, or pick a bigger city nearby.");
+    throw new Fail(502, "The news service isn't responding. Try again in a few minutes.");
+  }
+}
+
 // ---------- actions ----------
 const actions = {
+  async news(db, request, body, env) {
+    if (!env.NEWS_KEY) throw new Fail(503, "Local news isn't set up on this site yet.");
+    const city = readPlace(body.city), region = readPlace(body.region);
+    if (city.length < 2) throw new Fail(400, "Pick a city first.");
+    const local = await newsFor(env, request, region ? city + " " + region : city);
+    let more = [];
+    if (region && local.list.length < NEWS_FEW) {
+      const have = new Set(local.list.map(n => n.url));
+      try { more = (await newsFor(env, request, region)).list.filter(n => !have.has(n.url)); } catch (e) { if (!(e instanceof Fail)) throw e; }   // extras only
+    }
+    return reply({ local: local.list, more, at: local.at });
+  },
+
   async signup(db, request, body) {
     const name = readName(body.username), key = readKey(body.key), nameKey = name.toLowerCase();
     await limit(db, "s:" + await ipOf(request), 200, 60 * 6e4);
@@ -393,11 +451,11 @@ async function handle(request, env) {
     const text = await request.text();
     if (text.length > MAX_BODY) throw new Fail(413, "Too much data.");
     const body = parse(text) || {};
-    try { return await run(env.DB, request, body); }
+    try { return await run(env.DB, request, body, env); }
     catch (e) {
       if (!/no such table/i.test(String(e && e.message))) throw e;
       await env.DB.batch(SCHEMA.map(q => env.DB.prepare(q)));   // brand-new database: create the tables, then try again
-      return await run(env.DB, request, body);
+      return await run(env.DB, request, body, env);
     }
   } catch (e) {
     if (e instanceof Fail) return reply({ error: e.message }, e.status);
