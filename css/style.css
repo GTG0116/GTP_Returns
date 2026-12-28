@@ -951,6 +951,9 @@ summary.wx-day:hover { background: var(--hover); color: var(--btn-ink); }
 .wxr .wx-legend { background: #000; border: 2px solid var(--bev1); padding: 8px 12px; font-size: 15px; text-transform: uppercase; }
 .wxr .wx-legend i { width: 120px; height: 14px; border-radius: 0; }
 .wxr .wx-legend small { font-size: 15px; }
+.wxr-music { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 18px; }
+.wxr-music .btn { width: auto; font-size: 18px; padding: 7px 16px; }
+.wxr-music span { color: #f8f800; font-size: 15px; text-transform: uppercase; text-shadow: 2px 2px 0 #000; }
 @media (max-width: 720px) {
   .wxr-body { padding: 14px 10px 1px; } .wxr .spanel { padding: 12px 10px; margin-bottom: 18px; }
   .wxr-bar { padding: 8px 10px; gap: 8px; flex-wrap: wrap; } .wxr-title { order: 3; flex: 1 0 100%; margin: 0; padding: 0; background: none; font-size: 20px; } .wxr-clock { margin-left: auto; }

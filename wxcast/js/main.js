@@ -101,7 +101,7 @@ function paint(el, text, sz = S, col = INK) {
 }
 SCREENS.forEach((s, i) => { const b = document.createElement('button'); b.dataset.ch = i; paint(b, s.label); b.onclick = () => show(i, true); $('channels').append(b); });
 const btn = (id, label, fn) => { paint($(id), label); $(id).onclick = fn; };
-const pause = () => { paused = !paused; paint($('pause'), paused ? 'PLAY' : 'PAUSE'); audio.blip(660); tellPage(); };
+const pause = hush => { paused = !paused; paint($('pause'), paused ? 'PLAY' : 'PAUSE'); if (hush !== true) audio.blip(660); tellPage(); };
 const onTrack = () => { paint($('music'), audio.on ? 'MUSIC ON' : 'MUSIC OFF'); paint($('voice'), voice.on ? 'VOICE ON' : 'VOICE OFF'); paint($('track'), `TRACK ${audio.idx + 1}/${TRACKS.length}`); $('track').title = 'Next track. Now: ' + audio.track.name.toLowerCase(); tellPage(); };
 const music = () => { audio.toggle(); onTrack(); };
 const talk = () => { voice.toggle(); onTrack(); };
