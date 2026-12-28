@@ -106,6 +106,7 @@ Until then the page says local news isn't set up. A clone of the site needs its 
   the browser, in a background worker: MRMS radar says where it's falling and how hard, and the HRRR weather model says whether it's rain, snow or ice (freezing rain or sleet). Types are settled
   once on the full 1 km grid, so they don't change with zoom, and moving the map downloads nothing new. A moment is about 0.7 MB for the whole country, plus 75 KB of model data per hour. If the model can't be loaded, MRMS's own
   rain/snow type is used and the legend says ice is unavailable. Other countries, and the US if NOAA is down, use RainViewer.
+  The channel's music keeps playing in the weather view, which has its own music and next track buttons. It's one setting for both, and the channel is loaded out of sight if only its music is needed.
   `wxcast/` is a copy of the separate retro weather channel project. To update it, copy that project's files over, then put back the small GTP changes: `js/embed.js` (and its
   script tag in `index.html`), the `.embed` rules in `style.css`, and the lines in `js/main.js` that mention `EMBED` or `tellPage`.
   The announcer, alert tone and radar warnings were also added here, so copy them to that project before replacing files: `js/voice.js` (all new), `js/ptype.js` (the radar engine, all new), and changes in `index.html`, `js/audio.js` (`ready`), `js/data.js` (`alertKey`), `js/main.js` (`voice`, `spotNew`), `js/radar.js` and `js/screens.js` (`WARN`, `warningLayer`).

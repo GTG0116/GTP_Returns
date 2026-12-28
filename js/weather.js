@@ -44,7 +44,7 @@
     $("wx-tabs").querySelectorAll("button").forEach(b => { const on = b.dataset.v === st.view; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
     $("wx-star").style.display = star ? "" : "none";
     $("wx-weather").style.display = star ? "none" : "";
-    if (star) { stopAnim(); startStar(); } else { restStar(); tick(); loadAlerts(); loadWeather(); startRadar(); }
+    if (star) { stopAnim(); startStar(); } else { restStar(); if (st.music) startStar(true); musicBar(); tick(); loadAlerts(); loadWeather(); startRadar(); }
   }
   $("wx-tabs").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b && b.dataset.v !== st.view) { st.view = b.dataset.v; store(); show(); } });
   $("wx-open-settings").addEventListener("click", () => document.querySelector(".gear").click());
@@ -56,17 +56,29 @@
   const starUS = () => isUS() && uncovered !== here();
   const wxc = () => { try { const w = $("wx-frame").firstChild.contentWindow.WX; return w.onchange ? w : null; } catch (e) { return null; } };   // null while loading and for the international one
   function stopStar() { clearTimeout(hintT); $("wx-frame").classList.remove("wx-silent"); $("wx-frame").replaceChildren(); starUrl = ""; resting = false; }
-  function restStar() {   // off screen: silent and paused, but still loaded so coming back is instant
-    const w = wxc(); if (!w) { stopStar(); return; }
+  function restStar() {   // off screen: paused and no announcer, but still loaded, so its music plays on and coming back is instant
+    const w = wxc(), us = starUS();
+    if (!w && us && st.music && starUrl) return;   // still loading, and its music is wanted: it's put to rest once it's ready
+    if (!w || !us) { stopStar(); return; }
     w.quiet();
-    if (!w.paused) { resting = true; w.pause(); }
+    if (!w.paused) { resting = true; w.pause(true); }
+  }
+  const musicLabel = w => (w.silent && w.musicOn ? "▶ START MUSIC" : w.musicOn ? "🔇 MUSIC OFF" : "🎵 MUSIC ON");
+  function musicBar() {   // the channel's music, from the weather view
+    const w = wxc();
+    $("wx-mbar").style.display = starUS() ? "" : "none";   // the international channel can't be controlled from here
+    $("wx-music2").textContent = w ? musicLabel(w) : st.music ? "🔇 MUSIC OFF" : "🎵 MUSIC ON";
+    $("wx-track2").style.display = w && w.musicOn ? "" : "none";
+    $("wx-playing").textContent = w ? (w.musicOn && !w.silent ? "♪ " + w.track : "") : st.music ? "Loading music…" : "";
   }
   let hintT;
   function starButtons() {
     const w = wxc(); if (!w) return;
+    if (!!st.music !== w.musicOn) { st.music = w.musicOn; store(); }   // also when it was switched with the M key in there
+    musicBar();
     $("wx-play").textContent = w.paused ? "▶" : "⏸"; $("wx-play").setAttribute("aria-label", w.paused ? "Play" : "Pause");
     const silent = w.silent;   // it's on, but the browser holds sound back until the first click or key press
-    $("wx-music").textContent = silent && w.musicOn ? "▶ START MUSIC" : w.musicOn ? "🔇 MUSIC OFF" : "🎵 MUSIC ON";
+    $("wx-music").textContent = musicLabel(w);
     clearTimeout(hintT); $("wx-frame").classList.remove("wx-silent");
     if (silent) hintT = setTimeout(() => { const n = wxc(); if (n) $("wx-frame").classList.toggle("wx-silent", n.silent); }, 600);   // wait a moment: where sound is allowed it starts by itself
     $("wx-voice").textContent = w.voiceOn ? "🔇 VOICE OFF" : "🗣 VOICE ON";
@@ -76,14 +88,15 @@
     if (box.children.length !== list.length) box.innerHTML = list.map((c, i) => `<button data-c="${i}">${esc(c.label)}</button>`).join("");
     list.forEach((c, i) => { box.children[i].classList.toggle("on", c.on); box.children[i].setAttribute("aria-pressed", c.on); });
   }
-  function startStar() {
+  function startStar(behind) {   // behind = only for its music, while the weather view is showing
+    if (behind && (starUrl || !starUS())) return;
     const us = starUS(), l = st.loc, parts = l.name.split(", ");
     const url = us ? "wxcast/index.html?" + new URLSearchParams({ embed: 1, name: parts[0], region: l.cc !== "US" ? l.cc : parts.length > 1 ? parts[parts.length - 1] : "", lat: l.lat, lon: l.lon, units: metric() ? "C" : "F" })
       : "https://mwood77.github.io/ws4kp-international/?" + new URLSearchParams({ latLonQuery: l.name, latLon: JSON.stringify({ lat: l.lat, lon: l.lon }) });   // its kiosk mode is cut off, so it keeps its own controls
     $("wx-star-btns").style.display = $("wx-channels").style.display = us ? "" : "none";
     $("wx-star-note").textContent = us ? "After you click the picture: ← → change channel, Space pauses, M is music, V is the voice, N is the next track, F is fullscreen. On Alerts, scroll or drag to read."
       : "The GTP channel only covers the US, so this is the international WeatherStar from another site.";
-    if (url === starUrl) { const w = wxc(); if (w) w.back(); if (w && resting) w.pause(); resting = false; if (w && st.music && !w.musicOn) w.music(); return; }
+    if (url === starUrl) { const w = wxc(); if (w) w.back(); if (w && resting) w.pause(true); resting = false; return; }
     stopStar(); starUrl = url;
     $("wx-frame").classList.toggle("wx-tall", !us);
     const f = document.createElement("iframe");
@@ -95,6 +108,7 @@
       w.onoutside = abroad; w.onchange = starButtons;
       f.contentWindow.addEventListener("keydown", e => { if (e.key === SITE.panicKey) GTP.panic(); });   // keep the panic key working in there
       if (st.music) w.music();   // it was on last time
+      if (st.view !== "star") restStar();
       starButtons();
     });
     $("wx-frame").replaceChildren(f);
@@ -103,7 +117,14 @@
   [["keydown", true], ["pointerdown", true], ["pointerup", false], ["click", false]].forEach(([k, first]) => document.addEventListener(k, () => { const w = wxc(); if (w) w.wake(first); }, true));
   const press = (id, fn) => $(id).addEventListener("click", () => { const w = wxc(); if (w) fn(w); });
   press("wx-prev", w => w.step(-1)); press("wx-play", w => w.pause()); press("wx-next", w => w.step(1));
-  press("wx-music", w => { w.music(); st.music = w.musicOn; store(); }); press("wx-voice", w => w.voice()); press("wx-track", w => w.nextTrack()); press("wx-crt", w => w.crt());
+  press("wx-music", w => w.music()); press("wx-voice", w => w.voice()); press("wx-track", w => w.nextTrack()); press("wx-crt", w => w.crt());
+  $("wx-music2").addEventListener("click", () => {
+    const w = wxc(); if (w) { w.music(); return; }
+    st.music = !st.music; store();   // the channel isn't loaded yet: load it for its music, or drop it again
+    if (st.music) startStar(true); else stopStar();
+    musicBar();
+  });
+  press("wx-track2", w => w.nextTrack());
   $("wx-channels").addEventListener("click", e => { const b = e.target.closest("[data-c]"), w = wxc(); if (b && w) w.show(Number(b.dataset.c)); });
   $("wx-fs").addEventListener("click", () => {
     const w = $("wx-frame"), go = w.requestFullscreen || w.webkitRequestFullscreen;
@@ -404,15 +425,20 @@
   }
   function loadFrame(i) {   // a moment's picture is only fetched the first time it's needed
     const fr = frames[i], mine = gen, reg = region;
+    if (fr.again && Date.now() > fr.again) { fr.again = 0; fr.ready = null; }   // drawn without the model's types: try for the real ones
     if (!fr.ready) fr.ready = reg ? GTPRadar.frame(reg, times[i], box).then(r => {
       if (mine !== gen) { URL.revokeObjectURL(r.url); return; }
-      fr.url = r.url; legend(MRMS, !r.ice);
+      if (fr.layer) { if (!r.ice) { URL.revokeObjectURL(r.url); fr.again = Date.now() + 30000; return; } drop(fr); }
+      fr.url = r.url; fr.ice = r.ice; fr.again = r.ice ? 0 : Date.now() + 30000; if (i === cur) legend(MRMS, !r.ice);
       fr.layer = L.imageOverlay(r.url, box.bounds, { className: "wx-px", opacity: i === cur ? 1 : 0, attribution: 'Radar by <a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a>' }).addTo(map);
       if (i === cur) dropOld();
     }).catch(() => {
       if (mine !== gen) return;
-      if (frames.some(f => f.layer)) { fr.ready = null; if (i === cur) dropOld(); }   // one bad moment: try it again next time it's shown
-      else if (i === cur) newList(true);
+      fr.ready = null; fr.bad = true;
+      if (frames.some(f => f.layer)) { if (i === cur) dropOld(); return; }   // one bad moment: try it again next time it's shown
+      if (i !== cur) return;
+      const other = frames.findLastIndex(f => !f.bad);   // nothing to show yet: use the newest other moment. RainViewer can't tell ice, so it's only for when they all fail.
+      if (other >= 0) showFrame(other); else newList(true);
     }) : new Promise(ok => {
       fr.layer = retro.rain(times[i].url);
       fr.layer.once("load", ok); setTimeout(ok, 6000); fr.layer.addTo(map);
@@ -422,6 +448,7 @@
   function showFrame(i) {
     cur = i; $("wx-time").value = i; loadFrame(i);
     frames.forEach((f, n) => { if (f.layer) f.layer.setOpacity(n === i ? 1 : 0); });
+    if (region && frames[i].layer) legend(MRMS, !frames[i].ice);
     $("wx-stamp").textContent = new Date(times[i].t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   }
   function stopAnim() { clearTimeout(playing); playing = null; $("wx-anim").textContent = "▶ PLAY"; }

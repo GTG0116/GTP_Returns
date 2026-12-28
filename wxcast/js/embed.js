@@ -28,12 +28,12 @@ if (EMBED) {
 if (EMBED) window.WX = {
   onchange: null, onoutside: null,           // set by the page
   channels: () => SCREENS.map((s, i) => ({ label: s.label, on: i === cur })),
-  show: i => show(i, true), step: d => step(d, true), pause: () => pause(), music: () => {
+  show: i => show(i, true), step: d => step(d, true), pause: hush => pause(hush), music: () => {
     if (woke && audio.on) { woke = false; return tellPage(); }
     music();
   },
   voice: () => { if (woke && voice.on) { woke = false; return tellPage(); } talk(); },
-  quiet: () => { woke = false; voice.resting = true; voice.hush(); if (audio.on) music(); },    // the page is showing something else
+  quiet: () => { woke = false; voice.resting = true; voice.hush(); tellPage(); },    // the page is showing something else: no announcer, but music that's on plays along
   back: () => { voice.resting = false; tellPage(); }, nextTrack: () => nextTrack(),
   crt: () => $('crt').click(),
   get paused() { return paused; }, get musicOn() { return audio.on; }, get voiceOn() { return voice.on; }, get crtOn() { return crt; }, get track() { return audio.track.name; },
