@@ -11,16 +11,21 @@
 
   // ==================== the page's side ====================
   if (typeof document !== 'undefined') {
-    const src = document.currentScript.src, waiting = new Map(); let worker = null, n = 0;
+    const src = document.currentScript.src, waiting = new Map(); let worker = null, n = 0, nap = 0;
+    // Decoding leaves a lot of scratch memory behind that the browser only gives back when the worker is closed. With PTYPE.rest set (ms), it's closed
+    // after that long without work and starts again when needed. Off by default: a page that lets people move the map wants the decoded files kept.
+    const settle = () => { clearTimeout(nap); if (window.PTYPE.rest && worker && !waiting.size) nap = setTimeout(() => { if (waiting.size) return; worker.terminate(); worker = null; }, window.PTYPE.rest); };
     const ask = msg => new Promise((ok, no) => {
+      clearTimeout(nap);
       if (!worker) {
         worker = new Worker(src);
-        worker.onmessage = e => { const w = waiting.get(e.data.id); waiting.delete(e.data.id); if (w) e.data.error ? w.no(new Error(e.data.error)) : w.ok(e.data.out); };
+        worker.onmessage = e => { const w = waiting.get(e.data.id); waiting.delete(e.data.id); if (w) e.data.error ? w.no(new Error(e.data.error)) : w.ok(e.data.out); settle(); };
         worker.onerror = () => { waiting.forEach(w => w.no(new Error('radar worker'))); waiting.clear(); worker.terminate(); worker = null; };
       }
       waiting.set(++n, { ok, no }); worker.postMessage({ id: n, ...msg });
     });
     window.PTYPE = {
+      rest: 0,
       // the last `count` moments, about 10 minutes apart, oldest first: [{ t, flag, rate }]
       times: (reg, count) => ask({ job: 'times', reg, count }),
       // box: { x0, y0, x1, y1 } in web map metres (EPSG:3857), drawn w by h pixels. ramp: { 1, 2, 3 } = lists of [r, g, b], light -> heavy, for rain, snow, ice.
@@ -84,12 +89,13 @@
   }
 
   // HRRR fields: "complex packing" (groups of values with their own bit widths), usually storing differences between neighbours
+  // These four are yes/no maps, so each cell is kept as one byte: 0 = no, 1 = yes
   function unpack(s5, s7, count) {
-    const { ref, mul, div, bits } = scale(s5), kind = s5.getUint16(9), out = new Float32Array(count);
-    if (kind === 0 && !bits) return out.fill(ref / div);   // the same value everywhere
+    const { ref, mul, div, bits } = scale(s5), kind = s5.getUint16(9), out = new Uint8Array(count);
+    if (kind === 0 && !bits) return out.fill(ref / div ? 1 : 0);   // the same value everywhere
     const d = new Uint8Array(s7.buffer, s7.byteOffset, s7.byteLength); let bit = 40;
     const read = n => { let x = 0; while (n) { const o = bit & 7, k = Math.min(n, 8 - o); x = x * 2 ** k + ((d[bit >> 3] >> (8 - o - k)) & ((1 << k) - 1)); bit += k; n -= k; } return x; }, align = () => { bit = (bit + 7) & ~7; };
-    if (kind === 0) { for (let i = 0; i < count; i++) out[i] = ref / div + read(bits) * mul; return out; }
+    if (kind === 0) { for (let i = 0; i < count; i++) out[i] = ref / div + read(bits) * mul ? 1 : 0; return out; }
     if ((kind !== 2 && kind !== 3) || s5.getUint8(22)) throw new Error('packing ' + kind);
     const groups = s5.getUint32(31), order = kind === 3 ? s5.getUint8(47) : 0, extra = order ? s5.getUint8(48) : 0, first = []; let least = 0;
     if (extra) { const v = new DataView(d.buffer, d.byteOffset); for (let i = 0; i < order; i++) first.push(signed(v, 5 + i * extra, extra)); least = signed(v, 5 + order * extra, extra); bit += (order + 1) * extra * 8; }
@@ -101,7 +107,7 @@
       for (let k = 0; k < n && i < count; k++, i++) {
         let x = refs[g] + (w ? read(w) : 0);
         if (i < order) x = first[i]; else if (order === 1) x += least + a; else if (order === 2) x += least + 2 * a - b;
-        b = a; a = x; out[i] = ref / div + x * mul;
+        b = a; a = x; out[i] = ref / div + x * mul ? 1 : 0;
       }
     }
     return out;
@@ -118,6 +124,8 @@
     const r = lat => k / half(lat) ** n, a = lon => n * (((lon - lov + 540) % 360 + 360) % 360 - 180) * RAD;
     return { nx, ny, r, a, x0: r(la1) * Math.sin(a(lo1)), y0: -r(la1) * Math.cos(a(lo1)), dx, dy };
   }
+  let turn = Promise.resolve();   // files download side by side, but only one is unpacked at a time
+  const inTurn = work => { const job = turn.then(work); turn = job.catch(() => {}); return job; };
   const FILL = 8;   // the model rarely puts rain in exactly the right place, so its types reach this many cells (24 km) past its own edge
   async function loadModel(reg, hour) {   // hour = the time the map is for, in ms
     const every = reg === 'alaska' ? 3 : 1, ready = reg === 'alaska' ? 110 : 53;   // how often it runs, and minutes until a run is published
@@ -130,7 +138,9 @@
         const lines = (await (await get(url + '.idx', 12000)).text()).trim().split('\n').map(l => l.split(':')), at = n => lines.findIndex(l => l[3] === n && l[4] === 'surface' && /^\d+ hour fcst/.test(l[5]));
         const want = ['CSNOW', 'CICEP', 'CFRZR', 'CRAIN'], i0 = at(want[0]);
         if (i0 < 0 || !want.every((n, i) => at(n) === i0 + i)) throw new Error('model index');
-        const all = [...messages(await bytes(url, 20000, lines[i0][1] + '-' + (lines[i0 + 4] ? lines[i0 + 4][1] - 1 : '')))].slice(0, 4), g = projection(all[0][3]), N = g.nx * g.ny;
+        const raw = await bytes(url, 20000, lines[i0][1] + '-' + (lines[i0 + 4] ? lines[i0 + 4][1] - 1 : ''));
+        return await inTurn(() => {
+        const all = [...messages(raw)].slice(0, 4), g = projection(all[0][3]), N = g.nx * g.ny;
         const [snow, sleet, freezing, rain] = all.map(m => unpack(m[5], m[7], N)), kind = new Uint8Array(N); let edge = [];
         // Where the model gives several types at once, these picks agreed best with airport reports: freezing rain counts whatever it's mixed with, sleet only on its own.
         for (let i = 0; i < N; i++) { kind[i] = freezing[i] ? ICE : rain[i] && (sleet[i] || !snow[i]) ? RAIN : snow[i] ? SNOW : sleet[i] ? ICE : 0; if (kind[i]) edge.push(i); }
@@ -140,6 +150,7 @@
           edge = next;
         }
         return { ...g, kind };
+        });
       } catch (e) { if (tries === 4) throw e; }
     }
     throw new Error('no model run');
@@ -153,12 +164,10 @@
     if (m[3].getUint16(12) !== 0 || m[5].getUint16(9) !== 41 || m[3].getUint8(71) !== 0) throw new Error('MRMS format');
     return m;
   }
-  let turn = Promise.resolve();   // files download side by side, but only one is unpacked at a time
   async function loadRadar(reg, time) {
     const model = reg === 'conus' || reg === 'alaska' ? modelAt(reg, Math.round(time.t / 36e5) * 36e5).catch(() => null) : null;
     const [f, r, g] = await Promise.all([grid(time.flag), grid(time.rate), model]);
-    const job = turn.then(() => build(f, r, g)); turn = job.catch(() => {});
-    return { ...await job, ice: !model || !!g };   // the tropical regions have no model map and need none
+    return { ...await inTurn(() => build(f, r, g)), ice: !model || !!g };   // the tropical regions have no model map and need none
   }
   async function build(f, r, g) {
     const s = f[3], nx = s.getUint32(30), ny = s.getUint32(34), lat0 = signed(s, 46, 4) / 1e6, lon0 = signed(s, 50, 4) / 1e6, dx = s.getUint32(63) / 1e6, dy = s.getUint32(67) / 1e6;

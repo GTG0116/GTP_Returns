@@ -1,4 +1,4 @@
-// Live data, United States only: National Weather Service, with Open-Meteo filling gaps and as a backup.
+// Live data, United States only: National Weather Service API, with other NWS systems (backup.js) when it is down, and Open-Meteo filling gaps and as the last resort.
 const NWS = 'https://api.weather.gov', OM = 'https://api.open-meteo.com/v1/forecast';
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('gtpwxcast.' + k) ?? localStorage.getItem('retrocast.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('gtpwxcast.' + k, JSON.stringify(v)); } catch { } } };
 let units = store.get('units', 'F');
@@ -6,13 +6,13 @@ let loc = store.get('loc', { name: 'Chicago', region: 'IL', lat: 41.85, lon: -87
 let wx = null;                       // the weather model used by every screen
 let alerts = { state: 'loading', list: [] };   // loading | ok | error
 
-async function getJSON(url, tries = 2) {
+async function getJSON(url, tries = 2, as = 'json') {
   for (let i = 0; ; i++) {
     let status = 0;
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
       status = r.status;
-      if (r.ok) return await r.json();
+      if (r.ok) return await r[as]();
       throw Object.assign(new Error('HTTP ' + status), { status });
     } catch (e) {
       if (i + 1 >= tries || (status >= 400 && status < 500 && status !== 429)) throw e;
@@ -76,13 +76,29 @@ function parseObs(j, st) {
   const ceil = layers.find(x => /BKN|OVC|VV/.test(x.amount));
   return { temp: cToF(val(p.temperature)), rh: val(p.relativeHumidity), dew: cToF(val(p.dewpoint)), windDir: val(p.windDirection), wind: kmh(val(p.windSpeed)), gust: kmh(val(p.windGust)), press: ok(val(p.barometricPressure)) ? val(p.barometricPressure) / 3386.39 : null, vis: ok(val(p.visibility)) ? val(p.visibility) / 1609.34 : null, ceil: ceil ? (ok(val(ceil.base)) ? val(ceil.base) * 3.28084 : null) : layers.length ? Infinity : null, cond: p.textDescription || '', night: /\/night\//.test(p.icon || ''), station: st.name, id: st.id, time: Date.parse(p.timestamp) };
 }
+// NWS answers 404 for points outside its area
+const point = async l => { try { return (await getJSON(`${NWS}/points/${l.lat.toFixed(4)},${l.lon.toFixed(4)}`)).properties; } catch (e) { if (e.status === 404) e.outside = true; throw e; } };
+async function stationObs(pt) {
+  const list = (await getJSON(pt.observationStations)).features.slice(0, 12).map(s => ({ id: s.properties.stationIdentifier, name: clean(s.properties.name) }));
+  const obs = (await Promise.all(list.map(s => getJSON(`${NWS}/stations/${s.id}/observations/latest`, 1).then(j => parseObs(j, s)).catch(() => null)))).filter(Boolean);
+  if (!obs.length) throw new Error('no stations reporting');
+  return { cur: obs[0], nearby: obs.slice(0, 8) };
+}
 async function nws(l) {
-  const pt = (await getJSON(`${NWS}/points/${l.lat.toFixed(4)},${l.lon.toFixed(4)}`)).properties;
-  const [fc, hr, st] = await Promise.allSettled([getJSON(pt.forecast + (units === 'C' ? '?units=si' : ''), 3), getJSON(pt.forecastHourly, 3), getJSON(pt.observationStations)]);
-  const out = { tz: pt.timeZone, region: pt.relativeLocation?.properties?.state };
+  let pt = null, why = null;
+  const P = point(l); P.then(p => pt = p, e => why = e);
   const f = p => p.temperatureUnit === 'C' ? cToF(p.temperature) : p.temperature;
+  // each part switches to its backup on its own, because the API often fails for some requests and not others
+  const [fc, hr, ob] = await Promise.allSettled([
+    withBackup(async () => (await getJSON((await P).forecast + (units === 'C' ? '?units=si' : ''), 3)).properties.periods, () => backupForecast(l)),
+    withBackup(async () => (await getJSON((await P).forecastHourly, 3)).properties.periods.map(p => ({ t: Date.parse(p.startTime), temp: f(p), dew: cToF(val(p.dewpoint)), pop: val(p.probabilityOfPrecipitation) || 0, wind: Math.max(...(p.windSpeed.match(/\d+/g) || [0]).map(Number)), cond: p.shortForecast, night: !p.isDaytime })), () => backupHourly(l)),
+    withBackup(async () => stationObs(await P), () => backupObs(l), 12000)]);
+  if (why?.outside) throw why;
+  if ([fc, hr, ob].every(x => x.status === 'rejected') && !pt) throw why || fc.reason;
+  const spot = pt ? null : await mapClick(l).then(mcPlace, () => null);
+  const out = { tz: pt?.timeZone, tzGuess: spot?.tz, region: pt?.relativeLocation?.properties?.state || spot?.region, hourly: hr.value, ...ob.value };
   if (fc.status === 'fulfilled') {
-    const ps = fc.value.properties.periods;
+    const ps = fc.value;
     out.text = ps.map(p => ({ name: p.name, text: p.detailedForecast }));
     const by = new Map();
     for (const p of ps) {
@@ -92,12 +108,6 @@ async function nws(l) {
     }
     out.days = [...by.values()].filter(d => ok(d.hi));
   }
-  if (hr.status === 'fulfilled') out.hourly = hr.value.properties.periods.map(p => ({ t: Date.parse(p.startTime), temp: f(p), dew: cToF(val(p.dewpoint)), pop: val(p.probabilityOfPrecipitation) || 0, wind: Math.max(...(p.windSpeed.match(/\d+/g) || [0]).map(Number)), cond: p.shortForecast, night: !p.isDaytime }));
-  if (st.status === 'fulfilled') {
-    const list = st.value.features.slice(0, 12).map(s => ({ id: s.properties.stationIdentifier, name: clean(s.properties.name) }));
-    const obs = (await Promise.all(list.map(s => getJSON(`${NWS}/stations/${s.id}/observations/latest`, 1).then(j => parseObs(j, s)).catch(() => null)))).filter(Boolean);
-    out.cur = obs[0]; out.nearby = obs.slice(0, 8);
-  }
   return out;
 }
 
@@ -105,15 +115,15 @@ async function loadWeather() {
   const l = loc;
   const [a, b] = await Promise.allSettled([nws(l), openMeteo(l)]);
   if (l !== loc) return;                               // location changed while loading
-  // NWS answers 404 for points outside its area. Only trust that on first tune-in, not on a later hiccup.
-  if (!wx && a.reason?.status === 404) throw Object.assign(new Error('outside US'), { outside: true });
+  // Only trust "outside the US" on first tune-in, not on a later hiccup.
+  if (!wx && a.reason?.outside) throw Object.assign(new Error('outside US'), { outside: true });
   if (a.status === 'rejected' && b.status === 'rejected') throw new Error('no data');
   const N = a.value || {}, O = b.value || {};
   const cur = N.cur ? { ...N.cur } : O.cur || null;
   if (N.cur && O.cur) for (const k of ['rh', 'dew', 'wind', 'windDir', 'press', 'vis']) if (!ok(cur[k])) cur[k] = O.cur[k];
   if (cur && !cur.cond) cur.cond = O.cur?.cond || '';
   const days = N.days?.length ? N.days : O.days || [];
-  const model = { tz: N.tz || O.tz, cur, days, hourly: N.hourly || O.hourly || [], nearby: N.nearby || [], sun: O.sun || [], text: N.text, source: N.hourly ? 'NWS' : 'OPEN-METEO', at: Date.now() };
+  const model = { tz: N.tz || O.tz || N.tzGuess, cur, days, hourly: N.hourly || O.hourly || [], nearby: N.nearby || [], sun: O.sun || [], text: N.text, source: N.hourly ? 'NWS' : 'OPEN-METEO', at: Date.now() };
   wx = model;
   if (!model.text) model.text = days.map((d, i) => ({ name: i ? fmt(d.t, { weekday: 'long' }) : 'Today', text: `${d.cond}. High ${deg(d.hi)}, low ${deg(d.lo)}.${d.pop ? ` Chance of precipitation ${d.pop} percent.` : ''}` }));
   if (N.region && !loc.region) loc.region = N.region;
@@ -131,15 +141,19 @@ function parseAlert(f) {
 }
 // Updates to an alert come with a new id, but keep the same office, type and number, so this tells a truly new alert from an update
 const alertKey = a => a.vtec ? a.vtec.split('.').slice(2, 6).join('.') : a.event + '|' + a.sender;
-async function fetchAlerts(l) {
-  const j = await getJSON(`${NWS}/alerts/active?status=actual&point=${l.lat.toFixed(4)},${l.lon.toFixed(4)}`, 3);
-  return j.features.filter(f => f.properties.messageType !== 'Cancel').map(parseAlert).sort((a, b) => a.tier - b.tier || a.sev - b.sev || a.start - b.start);
+async function fetchAlerts(l) {         // -> { list, at, backup }
+  const got = await withBackup(async () => {
+    const j = await getJSON(`${NWS}/alerts/active?status=actual&point=${l.lat.toFixed(4)},${l.lon.toFixed(4)}`, 3);
+    return { list: j.features.filter(f => f.properties.messageType !== 'Cancel').map(parseAlert), at: Date.now() };
+  }, () => backupAlerts(l));
+  got.list.sort((a, b) => a.tier - b.tier || a.sev - b.sev || a.start - b.start);
+  return got;
 }
 async function loadAlerts() {
   const l = loc;
   try {
-    const list = await fetchAlerts(l);
-    if (l === loc) alerts = { state: 'ok', list, at: Date.now() };
+    const got = await fetchAlerts(l);
+    if (l === loc) alerts = { state: 'ok', ...got };
   } catch (e) {
     if (l !== loc) return;
     // keep showing the last known alerts, but say that updates are failing
@@ -161,21 +175,24 @@ async function searchPlaces(q) {        // United States and its territories onl
 const STATES = 'Alabama AL,Alaska AK,Arizona AZ,Arkansas AR,California CA,Colorado CO,Connecticut CT,Delaware DE,District of Columbia DC,Florida FL,Georgia GA,Hawaii HI,Idaho ID,Illinois IL,Indiana IN,Iowa IA,Kansas KS,Kentucky KY,Louisiana LA,Maine ME,Maryland MD,Massachusetts MA,Michigan MI,Minnesota MN,Mississippi MS,Missouri MO,Montana MT,Nebraska NE,Nevada NV,New Hampshire NH,New Jersey NJ,New Mexico NM,New York NY,North Carolina NC,North Dakota ND,Ohio OH,Oklahoma OK,Oregon OR,Pennsylvania PA,Rhode Island RI,South Carolina SC,South Dakota SD,Tennessee TN,Texas TX,Utah UT,Vermont VT,Virginia VA,Washington WA,West Virginia WV,Wisconsin WI,Wyoming WY'.split(',');
 const stateAbbr = n => STATES.find(s => s.slice(0, -3) === n)?.slice(-2) || n || '';
 async function nameFor(lat, lon) {      // null = outside the US
-  try { const p = (await getJSON(`${NWS}/points/${lat.toFixed(4)},${lon.toFixed(4)}`)).properties.relativeLocation.properties; return { name: p.city, region: p.state }; } catch (e) { if (e.status === 404) return null; return { name: `${lat.toFixed(2)}, ${lon.toFixed(2)}`, region: '' }; }
+  try {
+    return await withBackup(async () => { const p = (await point({ lat, lon })).relativeLocation.properties; return { name: p.city, region: p.state }; },
+      async () => { const p = mcPlace(await mapClick({ lat, lon })); if (!p.name) throw new Error('no name'); return { name: p.name, region: p.region }; });
+  } catch (e) { return e.outside ? null : { name: `${lat.toFixed(2)}, ${lon.toFixed(2)}`, region: '' }; }
 }
 // Tune to a random place that has a real land-based alert in effect right now
 async function findAlertPlace() {
-  const j = await getJSON(`${NWS}/alerts/active?status=actual&message_type=alert,update&region_type=land`);
-  const pool = j.features.filter(f => tier(f.properties.event) < 3 && !/test|marine|small craft/i.test(f.properties.event));
+  const all = await withBackup(async () => (await getJSON(`${NWS}/alerts/active?status=actual&message_type=alert,update&region_type=land`)).features, backupAlertPool);
+  const pool = all.filter(f => tier(f.properties.event) < 3 && !/test|marine|small craft/i.test(f.properties.event));
   pool.forEach(f => f.k = tier(f.properties.event) * .5 + Math.random());
   pool.sort((a, b) => a.k - b.k);
   for (const f of pool.slice(0, 8)) {
     try {
-      const g = f.geometry || (await getJSON(f.properties.affectedZones[0])).geometry;
+      const g = f.outline ? await f.outline() : f.geometry || (await getJSON(f.properties.affectedZones[0])).geometry;
       const rings = g.type === 'Polygon' ? [g.coordinates[0]] : (g.coordinates || g.geometries[0].coordinates).map(p => p[0]);
       const ring = rings.sort((a, b) => b.length - a.length)[0];
       const lon = ring.reduce((s, p) => s + p[0], 0) / ring.length, lat = ring.reduce((s, p) => s + p[1], 0) / ring.length;
-      if ((await fetchAlerts({ lat, lon })).length) return { ...(await nameFor(lat, lon)), lat, lon };
+      if ((await fetchAlerts({ lat, lon })).list.length) return { ...(await nameFor(lat, lon)), lat, lon };
     } catch { }
   }
   return null;
