@@ -230,5 +230,16 @@ window.GAMES = [
   {"id": "intospace", "name": "Into Space", "cat": "chill"},
   {"id": "intospace2", "name": "Into Space 2", "cat": "chill"},
   {"id": "intospace3", "name": "Into Space 3", "cat": "chill"},
-  {"id": "iqball", "name": "IQ Ball", "cat": "chill"}
+  {"id": "iqball", "name": "IQ Ball", "cat": "chill"},
+  {"id": "gunmayhem2", "name": "Gun Mayhem 2", "cat": "combat"},
+  {"id": "hobo", "name": "Hobo", "cat": "combat"},
+  {"id": "hobo2", "name": "Hobo 2: Prison Brawl", "cat": "combat"},
+  {"id": "hobo3", "name": "Hobo 3: Wanted", "cat": "combat"},
+  {"id": "hobo4", "name": "Hobo 4: Total War", "cat": "combat"},
+  {"id": "hobo5", "name": "Hobo 5: Space Brawls", "cat": "combat"},
+  {"id": "hobo6", "name": "Hobo 6: Hell", "cat": "combat"},
+  {"id": "hobo7", "name": "Hobo 7: Heaven", "cat": "combat"},
+  {"id": "interactivebuddy", "name": "Interactive Buddy", "cat": "chill"},
+  {"id": "heliattack3", "name": "Heli Attack 3", "cat": "combat"},
+  {"id": "intrusion", "name": "Intrusion", "cat": "combat"}
 ];

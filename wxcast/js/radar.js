@@ -118,11 +118,13 @@ async function loadWarnings() {
   if (WARN.busy || Date.now() - WARN.at < 6e4) return;
   WARN.busy = true;
   try {
-    const j = await getJSON(`${NWS}/alerts/active?status=actual&event=${encodeURIComponent(WARNEVENTS)}`);
-    WARN.list = j.features.filter(f => f.properties.messageType !== 'Cancel').map(f => {
-      const p = f.properties, rings = ringsOf(f.geometry);
-      return { kind: kindOfWarning(p.event), end: Date.parse(p.ends || p.expires), rings, b: boundsOf(rings), same: (p.geocode?.SAME || []).map(s => s.slice(1)), zones: p.affectedZones || [] };
-    });
+    WARN.list = await withBackup(async () => {
+      const j = await getJSON(`${NWS}/alerts/active?status=actual&event=${encodeURIComponent(WARNEVENTS)}`);
+      return j.features.filter(f => f.properties.messageType !== 'Cancel').map(f => {
+        const p = f.properties, rings = ringsOf(f.geometry);
+        return { kind: kindOfWarning(p.event), end: Date.parse(p.ends || p.expires), rings, b: boundsOf(rings), same: (p.geocode?.SAME || []).map(s => s.slice(1)), zones: p.affectedZones || [] };
+      });
+    }, backupWarnings);
     WARN.state = 'ok'; WARN.rev++;
   } catch (e) { console.warn('warnings', e); WARN.state = 'error'; WARN.rev++; }
   WARN.at = Date.now(); WARN.busy = false;
@@ -161,6 +163,7 @@ function warningLayer(v) {
   return v.warn = { key, img, kinds };
 }
 
+PTYPE.rest = 45e3;                     // long enough for the three radar screens, which follow each other, to share one set of files
 const radars = {};                     // key -> { state, box, base, frames, ice, at }
 function radarView(kind) {
   const reg = kind === 'national' ? 'conus' : radarRegion(loc);

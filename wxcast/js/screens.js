@@ -129,7 +129,7 @@ function drawRadar(kind, t) {
   }
   if (v.lvis !== vis + ':' + key.length) {
     v.lvis = vis + ':' + key.length;
-    const boxes = [[0, 0, 190, 26], ...(key.length ? [[0, VH - key.length * 18 - 8, 262, VH]] : [])], at = (la, lo) => { const [u, w] = toMap(v.box, la, lo); return [u, w - off]; }, [hx, hy] = at(loc.lat, loc.lon);
+    const boxes = [[0, 0, 204, 26], ...(key.length ? [[0, VH - key.length * 18 - 8, 262, VH]] : [])], at = (la, lo) => { const [u, w] = toMap(v.box, la, lo); return [u, w - off]; }, [hx, hy] = at(loc.lat, loc.lon);
     v.labels = [];
     for (const q of [{ name: loc.name, lat: loc.lat, lon: loc.lon, home: 1 }, ...CITIES]) {
       const [u, w] = at(q.lat, q.lon), nm = clean(q.name), tw = textW(nm, S), x = u * 2, y = w * 2;
@@ -151,7 +151,7 @@ function drawRadar(kind, t) {
     const h = key.length * 18 + 6, w = Math.max(...key.map(k => textW(k.name, S))) + 32, y = y0 + VH - h; R(x0, y, w, h, '#000');
     key.forEach((k, i) => { R(x0 + 6, y + 6 + i * 18, 12, 10, k.col); R(x0 + 8, y + 8 + i * 18, 8, 6, '#000'); T(k.name, x0 + 24, y + 4 + i * 18, S, COL.white); });
   }
-  if (fr) { R(x0, y0, i === n - 1 ? 180 : 108, 24, '#000'); R(x0, y0 + 24, n * 8 + 6, 8, '#000'); T(fTime(fr.t), x0 + 8, y0 + 5, S, COL.yellow); if (i === n - 1) T('LATEST', x0 + 172, y0 + 5, S, COL.green, 1); for (let j = 0; j < n; j++) R(x0 + 4 + j * 8, y0 + 26, 6, 4, j <= i ? COL.yellow : '#404050'); }
+  if (fr) { const tw = textW(fTime(fr.t), S); R(x0, y0, tw + (i === n - 1 ? 16 + 16 + textW('LATEST', S) : 16), 24, '#000'); R(x0, y0 + 24, n * 8 + 6, 8, '#000'); T(fTime(fr.t), x0 + 8, y0 + 5, S, COL.yellow); if (i === n - 1) T('LATEST', x0 + 8 + tw + 16, y0 + 5, S, COL.green); for (let j = 0; j < n; j++) R(x0 + 4 + j * 8, y0 + 26, 6, 4, j <= i ? COL.yellow : '#404050'); }
   if (v.state === 'loading') { R(x0 + 164, y0 + 130, 280, 40, '#000'); T('ACQUIRING RADAR' + '.'.repeat(t * 3 % 4 | 0), x0 + 184, y0 + 140, M, COL.yellow); }
   if (v.state === 'error') { R(x0 + 134, y0 + 130, 340, 40, '#000'); T('RADAR FEED UNAVAILABLE', x0 + 304, y0 + 140, M, COL.yellow, .5); }
   if (fr && !fr.n.some(q => q)) { const nx = key.length ? MW * 2 - 284 : 164; R(x0 + nx, y0 + VH - 30, 280, 24, '#000'); T('NO PRECIPITATION FOUND', x0 + nx + 140, y0 + VH - 25, S, COL.white, .5); }
@@ -188,7 +188,7 @@ const SCREENS = [
       if (!list.length) {
         panel(60, 130 + E / 2, 520, 220);
         const st = alertState();
-        const m = st === 'ok' ? ['NO ACTIVE ALERTS', `NOTHING IN EFFECT FOR ${place()}. CHECKED AT ${fTime(alerts.at)}`] : st === 'error' ? ['ALERT FEED IS DOWN', 'UNABLE TO CHECK FOR ALERTS. STILL TRYING. SEE WEATHER.GOV'] : ['CHECKING...', ''];
+        const m = st === 'ok' ? ['NO ACTIVE ALERTS', `NOTHING IN EFFECT FOR ${place()}. ${alerts.backup ? 'BACKUP FEED AS OF' : 'CHECKED AT'} ${fTime(alerts.at)}`] : st === 'error' ? ['ALERT FEED IS DOWN', 'UNABLE TO CHECK FOR ALERTS. STILL TRYING. SEE WEATHER.GOV'] : ['CHECKING...', ''];
         T(m[0], 320, 160 + E / 2, LT, st === 'ok' ? COL.green : COL.yellow, .5);
         wrap(m[1], 36).forEach((l, i) => T(l, 320, 230 + E / 2 + i * 30, M, COL.white, .5));
         return;

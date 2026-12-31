@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script>/*gtp-gamepad-guard*/(function(){try{var N=window.Navigator&&Navigator.prototype;var o=N&&N.getGamepads;if(!o)return;var safe=function(){try{return o.call(navigator)||[]}catch(e){return []}};try{Object.defineProperty(N,"getGamepads",{value:safe,configurable:true,writable:true})}catch(e){navigator.getGamepads=safe}}catch(e){}})();</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hobo</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden; }
+    ruffle-player { display: block; width: 100%; height: 100%; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@ruffle-rs/ruffle@0.2.0-nightly.2025.10.2/ruffle.min.js"></script>
+</head>
+<body>
+  <script>
+    window.addEventListener("DOMContentLoaded", () => {
+      const ruffle = window.RufflePlayer?.newest();
+      if (!ruffle) { document.body.textContent = "The game player didn't load. Try reloading."; return; }
+      const player = ruffle.createPlayer();
+      player.config = { letterbox: "on" };   // hide what games draw outside their stage
+      document.body.appendChild(player);
+      player.load("https://cdn.jsdelivr.net/gh/bubbls/UGS-file-encryption@main/hobo.swf");
+    });
+  </script>
+</body>
+</html>
