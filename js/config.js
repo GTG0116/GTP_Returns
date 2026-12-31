@@ -25,6 +25,7 @@ window.SITE = {
     WORLDJUNIOR27: { theme: "worldjuniors" },   // players pick a country in Settings (COUNTRIES in js/common.js)
     RETRO: { theme: "retro" },
     WEATHERCHANNEL: { page: "weather" },
+    CALCULATOR: { page: "calculator" },
     LOCALNEWS: { page: "news" }   // needs the NEWS_KEY secret, see the README
   },
 

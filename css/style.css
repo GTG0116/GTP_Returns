@@ -965,3 +965,57 @@ summary.wx-day:hover { background: var(--hover); color: var(--btn-ink); }
 /* sound is on but the browser is waiting for a click (js/weather.js) */
 .wx-silent::after { content: "♪ Click anywhere to start the sound"; position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 2; pointer-events: none; white-space: nowrap;
   font: 15px "GTP Pixel", monospace; color: #f8f800; background: #000; border: 2px solid #a8a8b8; padding: 8px 14px; }
+
+/* ---------- calculator (calculator.html) ---------- */
+.ca-bar { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px; }
+.ca-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.ca-bar .btn, .ca-ops .btn { width: auto; font-size: 20px; padding: 8px 16px; }
+.ca-tabs .btn.on { background: var(--dark); color: var(--band-ink); border-color: var(--dark); }
+#ca-app input[type=text], #ca-app textarea, #ca-app select { width: 100%; padding: 9px 11px; font: 16px var(--body); background: var(--panel); color: var(--panel-ink); border: 1px solid var(--line); border-radius: 4px; }
+#ca-app textarea { resize: vertical; display: block; }
+.ca-hist { max-height: 300px; min-height: 90px; overflow-y: auto; margin-bottom: 10px; }
+.ca-item { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 20px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ca-item button { background: none; border: 0; padding: 2px 4px; color: inherit; cursor: pointer; font: 16px var(--body); text-align: left; overflow-wrap: anywhere; }
+.ca-item button:hover { text-decoration: underline; }
+.ca-item .ca-exp { color: var(--muted); }
+.ca-item .ca-ans { font-size: 22px; font-weight: 500; margin-left: auto; text-align: right; white-space: pre-wrap; }
+.ca-item .ca-ans small { display: block; font-size: 15px; font-weight: 400; color: var(--muted); }
+.ca-item .ca-ans.bad { font-size: 15px; font-weight: 400; }
+#ca-app sup { line-height: 0; font-size: .7em; }
+.ca-line { display: flex; gap: 8px; }
+#ca-app .ca-line input { font-size: 22px; min-width: 0; }
+.ca-line .btn { width: 64px; font-size: 26px; padding: 4px; }
+.ca-live { min-height: 24px; padding: 4px 12px; color: var(--muted); overflow-wrap: anywhere; }
+.ca-keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; margin-bottom: 10px; }
+.ca-keys .btn { font: 500 18px var(--body); padding: 11px 2px; touch-action: manipulation; min-width: 0; }
+.ca-keys .num { font-size: 21px; background: var(--hover); }
+.ca-keys .eq { background: var(--dark); color: var(--band-ink); border-color: var(--dark); }
+.ca-keys .tiny { font-size: 13px; }
+.ca-graph { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; }
+.ca-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; margin-bottom: 8px; }
+.ca-row small { grid-column: 2 / -1; } .ca-row small:empty { display: none; }
+#ca-app .ca-graph i, #ca-app .ca-table i { display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-right: 6px; flex: none; }
+.ca-row .pbtn { font-size: 18px; }
+.spanel .ca-small { width: auto; font-size: 18px; padding: 6px 14px; }
+.ca-canvas { position: relative; height: min(560px, 65vh); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.ca-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.ca-zoom { position: absolute; right: 8px; top: 8px; display: grid; gap: 6px; }
+.ca-zoom .btn { width: 38px; height: 38px; padding: 0; font: 500 20px var(--body); }
+.ca-trace { position: absolute; left: 8px; top: 8px; padding: 4px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; font-weight: 500; pointer-events: none; }
+.ca-trace:empty { display: none; }
+#ca-points h4, #ca-out h4 { margin: 12px 0 4px; font-size: 15px; } #ca-points p { margin: 2px 0; font-size: 14px; overflow-wrap: anywhere; }
+.ca-table { margin-top: 12px; } .ca-table summary { cursor: pointer; font-weight: 500; }
+.ca-scroll { overflow-x: auto; } .ca-table table { border-collapse: collapse; margin-top: 8px; }
+.ca-table th, .ca-table td { border: 1px solid var(--line); padding: 5px 14px; text-align: right; font-weight: 400; } .ca-table th { font-weight: 500; }
+.ca-fields { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 10px 0; }
+#ca-app .ca-fields input { width: 100px; } .ca-fields .btn { width: auto; font-size: 20px; padding: 7px 18px; }
+.ca-big { font-size: 24px; font-weight: 500; margin: 10px 0 4px; overflow-wrap: anywhere; }
+.ca-steps { margin: 0; padding-left: 22px; line-height: 1.8; overflow-wrap: anywhere; }
+.ca-err { margin: 10px 0; }
+.ca-dl { margin: 10px 0 0; } .ca-dl div { display: flex; justify-content: space-between; gap: 18px; padding: 5px 0; border-bottom: 1px solid var(--line); } .ca-dl dd { margin: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.ca-tools { columns: 2; column-gap: 22px; } .ca-tools .spanel { break-inside: avoid; }
+.ca-units { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; margin-top: 10px; } .ca-units #ca-ucat { grid-column: 1 / 2; } .ca-units #ca-uval { grid-column: 2 / -1; } .ca-units .btn { width: 48px; font-size: 20px; padding: 4px; }
+@media (max-width: 800px) {
+  .ca-graph { grid-template-columns: 1fr; } .ca-main { order: -1; } .ca-canvas { height: 46vh; } .ca-tools { columns: 1; }
+  .ca-bar .btn, .ca-ops .btn { font-size: 17px; padding: 7px 10px; } .ca-keys { gap: 5px; } .ca-keys .btn { font-size: 15px; } .ca-keys .tiny { font-size: 11px; }
+}
