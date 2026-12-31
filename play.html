@@ -36,6 +36,7 @@
     <div class="under-game">
       <button class="btn big" id="fs-btn"><span class="fs-new">⛶ FULLSCREEN</span><span class="fs-old">Play in Fullscreen</span></button>
       <button class="btn" id="reload-btn">↻ RELOAD GAME</button>
+      <button class="btn" id="mute-btn" aria-pressed="false">🔊 MUTE GAME</button>
     </div>
     <p class="play-tip">Fullscreen keeps your current run going — it doesn't reload the game. Saves are stored in this browser.
       If a game shows a black screen, give it a few seconds; bigger games take a moment to load.</p>
@@ -86,6 +87,23 @@
 
     document.getElementById("reload-btn").addEventListener("click", () => { frame.src = frame.src; });
     frame.addEventListener("load", () => frame.focus());
+
+    // Mute just the game (js/game-mute.js does the work inside it). Remembered for every game, and for next time.
+    const MUTE = "gtp-mute", muteBtn = document.getElementById("mute-btn");
+    let muted = false;
+    const readMute = () => { try { muted = localStorage.getItem(MUTE) === "1"; } catch (e) {} };
+    function applyMute() {
+      muteBtn.textContent = muted ? "🔇 UNMUTE GAME" : "🔊 MUTE GAME";
+      muteBtn.setAttribute("aria-pressed", muted);
+      try { frame.contentWindow.GTPSetMute(muted); } catch (e) {}   // not loaded yet: the game reads the saved setting when it starts
+    }
+    readMute(); applyMute();
+    frame.addEventListener("load", applyMute);
+    muteBtn.addEventListener("click", () => {
+      muted = !muted; try { localStorage.setItem(MUTE, muted ? "1" : "0"); } catch (e) {}
+      applyMute(); frame.focus();
+    });
+    addEventListener("storage", e => { if (e.key === MUTE) { readMute(); applyMute(); } });   // changed in another tab
   </script>
 </body>
 </html>

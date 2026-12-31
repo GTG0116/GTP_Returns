@@ -96,6 +96,7 @@ Until then the page says local news isn't set up. A clone of the site needs its 
   in the tournament; the flag, team colors, confetti and cheer change with it. Teams are `COUNTRIES` in `js/common.js`, flags are in `assets/flags/`.
   `WEATHERCHANNEL` → the **Weather Channel** page (below) instead of a theme.
   `LOCALNEWS` → the **Local News** page (below).
+  `CALCULATOR` → the **Calculator** page (below).
   Codes are visible to anyone who reads the site's source.
 - **Weather Channel** (`weather.html`, logic in `js/weather.js`): unlocked by code; a link then shows in the top bar and All Games. Players type a city or ZIP or use
   their device location (saved in that browser as `gtp-weather`, never sent to the account), then switch between GTP WXCAST (the retro channel) and a normal weather view
@@ -116,6 +117,9 @@ Until then the page says local news isn't set up. A clone of the site needs its 
   browser as `gtp-news`) and see the past week's stories, newest first. With fewer than 8, stories from the whole state are added below. Stories open on the news outlet's own site.
   The server (`news` in `worker/api.js`) asks Currents and saves each area's stories for 2 hours in the accounts database, so everyone in the same area shares one search. The free plan allows 250 searches a day;
   the server stops at 240 (`NEWS_PER_DAY`) and shows saved stories after that. The location box is shared with the Weather Channel (`js/place.js`).
+- **Calculator** (`calculator.html`): unlocked by code like the pages above. Calculate (fractions, trig, units, saved letters), Graph (curves, circles, inequalities, crossing points, a table of values),
+  Algebra (solve with steps, systems, simplify, expand, factor, derivatives, integrals) and More Tools (statistics, factors, unit converter). The math is in `js/calc-core.js` and the page in `js/calculator.js`.
+  It loads math.js from jsDelivr; if you change its version, update `MATHJS_HASH` too or the browser will refuse it. History and graphs are saved in that browser as `gtp-calculator`.
 - **Leaderboard themes**: **Top 5** (top 5 on any board), **Champion** (#1 on any board) and **Grand Champion** (#1 on all five boards at the same time).
   They only work while the player holds the place. The server checks on every sync (`placesOf` in `worker/api.js`), and someone who drops falls back to the best
   leaderboard theme they still have. A lost place can take a few minutes to show. Ties go to whoever has more play time, so each place has one player. The rules are `RANK_THEMES` in `js/common.js`.
@@ -135,6 +139,11 @@ Until then the page says local news isn't set up. A clone of the site needs its 
   Time ladders start at 10 minutes and double each tier (10m, 20m, 40m, 1h 20m…) for both play time and time on site. Others cover games played, trying games, favorites,
   tab cloaks, themes, panic, about:blank, fullscreen, visit streaks, night owl/early bird and the Christmas theme. A pop-up appears when one unlocks.
   Time only counts while the tab is visible, and only once if GTP is open in two tabs.
+
+## Muting games
+MUTE GAME under a game silences only the game, not the rest of the browser. It's remembered for every game (`gtp-mute`).
+It works because every game file loads `js/game-mute.js` before anything else. If you add a new game, put this line at the top of its `<head>`, before any `<base>` or other script:
+`<script src="../js/game-mute.js"></script>`
 
 ## Gamepad error fix
 Some game engines check for controllers every frame, and Chrome throws

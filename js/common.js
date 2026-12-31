@@ -754,7 +754,8 @@
   }
   // ---------- redeem codes (codes live in js/config.js; rewards are kept forever in gtp-unlocks) ----------
   const PAGES = { weather: { name: "Weather Channel", url: "weather.html", icon: "📺", home: "wx-app" },
-    news: { name: "Local News", url: "news.html", icon: "📰", home: "nw-app" } };   // pages a code can unlock (saved as "page:<key>"); home = an id only that page has
+    news: { name: "Local News", url: "news.html", icon: "📰", home: "nw-app" },
+    calculator: { name: "Calculator", url: "calculator.html", icon: "🧮", home: "ca-app" } };   // pages a code can unlock (saved as "page:<key>"); home = an id only that page has
   function syncPages() {   // top bar + All Games links, only for unlocked pages
     document.querySelectorAll("[data-page]").forEach(e => e.remove());
     for (const [k, p] of Object.entries(PAGES)) {

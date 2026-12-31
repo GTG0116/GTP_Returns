@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calculator</title>
+  <link rel="icon" type="image/png" href="assets/chip-frames/0.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/config.js"></script>
+  <script src="js/games.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/stats.js"></script>
+  <script src="js/account.js"></script>
+</head>
+<body>
+  <header class="topbar solid" data-solid="always">
+    <button class="burger" aria-label="All games"><span></span><span></span><span></span></button>
+    <a class="brand" href="index.html"><img class="logo" src="assets/chip.gif" alt=""><b class="short-name">GTP</b></a>
+    <div class="spacer"></div>
+    <a class="tbtn" href="stats.html" aria-label="Stats and achievements">🏆<span class="lbl"> STATS</span></a>
+    <button class="tbtn" data-blank>ABOUT:BLANK</button>
+    <button class="tbtn gear" aria-label="Settings">⚙ SETTINGS</button>
+    <a class="tbtn home" href="index.html" aria-label="Home">⌂<span class="lbl"> HOME</span></a>
+  </header>
+
+  <main class="stats-wrap wx-wrap">
+    <div class="stats-head"><h1>CALCULATOR</h1></div>
+
+    <section class="spanel" id="ca-locked" style="display:none">
+      <h2>🔒 LOCKED</h2>
+      <p class="sp-note">This page is unlocked with a code. If you have it, enter it in Settings under "Redeem a code".</p>
+      <button class="btn wx-auto" id="ca-open-settings">OPEN SETTINGS</button>
+    </section>
+
+    <div id="ca-app" style="display:none">
+      <div class="ca-bar">
+        <div class="ca-tabs" role="group" aria-label="Calculator mode">
+          <button class="btn" type="button" data-tab="calc">CALCULATE</button>
+          <button class="btn" type="button" data-tab="graph">GRAPH</button>
+          <button class="btn" type="button" data-tab="algebra">ALGEBRA</button>
+          <button class="btn" type="button" data-tab="tools">MORE TOOLS</button>
+        </div>
+        <button class="btn ca-deg" type="button" id="ca-deg" title="How sin, cos and tan measure angles"></button>
+      </div>
+      <p class="sp-note" id="ca-fail" style="display:none">The calculator couldn't load. Check your connection and reload the page.</p>
+
+      <section class="spanel" data-pane="calc">
+        <div class="ca-hist" id="ca-hist" role="log" aria-label="Answers"></div>
+        <form class="ca-line" id="ca-form" autocomplete="off">
+          <input type="text" id="ca-in" aria-label="Math problem" placeholder="Try 2(3 + 4)^2 or sqrt(50)" maxlength="300" spellcheck="false" autocapitalize="off">
+          <button class="btn">=</button>
+        </form>
+        <div class="ca-live" id="ca-live"></div>
+        <div class="ca-keys" id="ca-keys"></div>
+        <p class="sp-note">Click an answer to use it again. Save a number with <b>a = 5</b> or a function with <b>f(x) = x^2 + 1</b>. Units work too: <b>5 miles to km</b>.</p>
+      </section>
+
+      <section class="spanel" data-pane="graph">
+        <div class="ca-graph">
+          <div class="ca-side">
+            <div id="ca-rows"></div>
+            <button class="btn ca-small" type="button" id="ca-add">+ ADD EQUATION</button>
+            <p class="sp-note">Type things like <b>x^2 - 4</b>, <b>y = sin(x)</b>, <b>x^2 + y^2 = 25</b>, <b>x = 3</b> or <b>y &gt; 2x + 1</b>.</p>
+            <div id="ca-points"></div>
+          </div>
+          <div class="ca-main">
+            <div class="ca-canvas"><canvas id="ca-cv" role="img" aria-label="Graph of your equations"></canvas>
+              <div class="ca-zoom"><button type="button" class="btn" data-zoom="0.6" aria-label="Zoom in">+</button><button type="button" class="btn" data-zoom="1.6667" aria-label="Zoom out">−</button><button type="button" class="btn" data-zoom="0" aria-label="Reset the view">⌂</button></div>
+              <div class="ca-trace" id="ca-trace"></div></div>
+            <p class="sp-note">Drag to move, scroll or pinch to zoom, and point at a curve to read its values.</p>
+          </div>
+        </div>
+        <details class="ca-table"><summary>Table of values</summary>
+          <div class="ca-fields"><label>Start at x = <input type="text" id="ca-t0" value="-5"></label><label>Count by <input type="text" id="ca-t1" value="1"></label></div>
+          <div class="ca-scroll" id="ca-tbl"></div>
+        </details>
+      </section>
+
+      <section class="spanel" data-pane="algebra">
+        <div class="ca-tabs ca-ops" id="ca-ops" role="group" aria-label="What to do">
+          <button class="btn" type="button" data-op="solve">SOLVE</button><button class="btn" type="button" data-op="simplify">SIMPLIFY</button><button class="btn" type="button" data-op="expand">EXPAND</button>
+          <button class="btn" type="button" data-op="factor">FACTOR</button><button class="btn" type="button" data-op="derivative">DERIVATIVE</button><button class="btn" type="button" data-op="integral">INTEGRAL</button>
+        </div>
+        <p class="sp-note" id="ca-ophelp"></p>
+        <form id="ca-alg" autocomplete="off">
+          <textarea id="ca-q" rows="2" aria-label="Equation or expression" maxlength="600" spellcheck="false" autocapitalize="off"></textarea>
+          <div class="ca-fields">
+            <label id="ca-vbox"><span id="ca-vname">Solve for</span> <input type="text" id="ca-v" maxlength="1" placeholder="auto" autocapitalize="off"></label>
+            <label data-int>From <input type="text" id="ca-from" placeholder="optional" autocapitalize="off"></label>
+            <label data-int>To <input type="text" id="ca-to" placeholder="optional" autocapitalize="off"></label>
+            <button class="btn" id="ca-go"></button>
+            <button class="btn" type="button" id="ca-graphit">GRAPH IT</button>
+          </div>
+        </form>
+        <div id="ca-out" role="status" aria-live="polite"></div>
+      </section>
+
+      <div data-pane="tools" class="ca-tools">
+        <section class="spanel">
+          <h2>STATISTICS</h2><p class="sp-note">Type your numbers with spaces or commas between them.</p>
+          <textarea id="ca-st" rows="2" aria-label="List of numbers" spellcheck="false" placeholder="82, 91, 77, 95, 88"></textarea>
+          <div id="ca-stout"></div>
+        </section>
+        <section class="spanel">
+          <h2>FACTORS, GCF &amp; LCM</h2><p class="sp-note">One whole number shows its factors. Two or more show what they have in common.</p>
+          <input type="text" id="ca-nt" aria-label="Whole numbers" spellcheck="false" placeholder="24, 36">
+          <div id="ca-ntout"></div>
+        </section>
+        <section class="spanel">
+          <h2>UNIT CONVERTER</h2>
+          <div class="ca-units"><select id="ca-ucat" aria-label="Kind of unit"></select><input type="text" id="ca-uval" aria-label="Amount" value="1">
+            <select id="ca-ufrom" aria-label="From"></select><button class="btn" type="button" id="ca-uswap" aria-label="Swap units">⇄</button><select id="ca-uto" aria-label="To"></select></div>
+          <div class="ca-big" id="ca-uout" role="status"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <script src="js/calculator.js"></script>
+</body>
+</html>
