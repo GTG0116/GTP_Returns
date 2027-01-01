@@ -100,7 +100,7 @@
     readMute(); applyMute();
     frame.addEventListener("load", applyMute);
     muteBtn.addEventListener("click", () => {
-      muted = !muted; try { localStorage.setItem(MUTE, muted ? "1" : "0"); } catch (e) {}
+      muted = !muted; try { if (muted) localStorage.setItem(MUTE, "1"); else localStorage.removeItem(MUTE); } catch (e) {}   // removing always works, even if game saves have filled the storage
       applyMute(); frame.focus();
     });
     addEventListener("storage", e => { if (e.key === MUTE) { readMute(); applyMute(); } });   // changed in another tab

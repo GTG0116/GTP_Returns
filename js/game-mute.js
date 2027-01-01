@@ -11,14 +11,18 @@
     try { if (win.__gtpMute) return; win.__gtpMute = true; } catch (e) { return; }   // a frame from another site can't be reached
 
     // ----- Web Audio -----
-    const knobs = [];   // WeakRefs, so finished contexts can be cleaned up
+    // One knob per audio context, in a normal list on purpose. Held loosely (WeakRef), Safari threw the knob away while it was still
+    // playing, and with nothing left to turn back up the game stayed silent after the first mute.
+    const knobs = [];
     const AN = win.AudioNode && win.AudioNode.prototype;
     if (AN) {
       const connect = AN.connect, disconnect = AN.disconnect, made = new WeakMap();
       const isOut = n => { try { return !!n && n.context && n === n.context.destination && typeof n.context.startRendering !== "function"; } catch (e) { return false; } };   // offline contexts don't make sound: leave them alone
       const knob = out => {
         let g = made.get(out);
-        if (!g) { g = out.context.createGain(); g.gain.value = off ? 0 : 1; connect.call(g, out); made.set(out, g); knobs.push(new WeakRef(g)); }
+        if (!g) { g = out.context.createGain(); g.gain.value = off ? 0 : 1; connect.call(g, out); made.set(out, g);
+          for (let i = knobs.length - 1; i >= 0; i--) if (knobs[i].out.context.state === "closed") knobs.splice(i, 1);   // finished for good
+          knobs.push({ g, out }); }
         return g;
       };
       AN.connect = function (to, ...rest) {
@@ -29,15 +33,17 @@
     }
 
     // ----- <audio> and <video> -----
-    const media = new Map(), wants = new WeakMap();   // media: a ref per element; wants: the game's own muted setting
-    const refs = new WeakMap();
+    const media = new Set(), wants = new WeakMap();   // media: every player in use; wants: the game's own muted setting
     const MP = win.HTMLMediaElement && win.HTMLMediaElement.prototype;
     const real = MP && Object.getOwnPropertyDescriptor(MP, "muted");
+    let sweepAt = 200;
     const add = el => {
-      if (!real || refs.has(el)) return;
-      const r = new WeakRef(el); refs.set(el, r); media.set(r, 1); wants.set(el, real.get.call(el));
-      if (off) real.set.call(el, true);
-      if (media.size % 200 === 0) for (const x of media.keys()) if (!x.deref()) media.delete(x);
+      if (!real || media.has(el)) return;
+      if (!wants.has(el)) wants.set(el, real.get.call(el));
+      media.add(el); real.set.call(el, off || wants.get(el));
+      if (media.size < sweepAt) return;   // games that make a new player per sound: let go of the finished ones (play() brings one back)
+      for (const x of media) if (x !== el && x.paused && !x.isConnected && !x.autoplay) { media.delete(x); real.set.call(x, wants.get(x)); }
+      sweepAt = media.size + 200;
     };
     if (real) {
       Object.defineProperty(MP, "muted", { configurable: true, enumerable: true,
@@ -67,8 +73,8 @@
 
     counts.push(() => knobs.length + media.size);
     apply.add(() => {
-      for (const r of knobs) { const g = r.deref(); if (g) g.gain.value = off ? 0 : 1; }
-      for (const r of media.keys()) { const el = r.deref(); if (el) real.set.call(el, off || wants.get(el)); else media.delete(r); }
+      for (const k of knobs) k.g.gain.value = off ? 0 : 1;
+      for (const el of media) real.set.call(el, off || wants.get(el));
       if (off && sp && sp.speaking) sp.cancel();
     });
   }
