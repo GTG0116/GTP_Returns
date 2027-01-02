@@ -130,14 +130,32 @@ async function loadWeather() {
 }
 
 /* ---------- alerts ---------- */
-const tier = ev => /warning|emergency/i.test(ev) ? 0 : /watch/i.test(ev) ? 1 : /advisory/i.test(ev) ? 2 : 3;
+const tier = ev => /warning|emergency|evacuation/i.test(ev) ? 0 : /watch/i.test(ev) ? 1 : /advisory/i.test(ev) ? 2 : 3;
 const SEV = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3 };
 const TIERCOL = [{ bg: '#b00c0c', hi: '#ff5040', dk: '#600404' }, { bg: '#b84800', hi: '#ffa040', dk: '#682400' }, { bg: '#806400', hi: '#ffd840', dk: '#483800' }, { bg: '#006870', hi: '#50d8e0', dk: '#00383c' }];
+// The rare top-level warnings get their own name and color. threat = the warning's damage threat tag. null = an ordinary alert, "considerable" flash flood and thunderstorm warnings included.
+const SPECIALCOL = { bg: '#90107c', hi: '#ff80f0', dk: '#4c0440' };
+function specialName(event, threat, text) {
+  const kind = /^(Tornado|Flash Flood|Severe Thunderstorm) Warning$/i.exec(event)?.[1].toLowerCase(); if (!kind) return null;
+  // updates can mention an emergency that is over: drop those mentions first
+  const s = clean(text).replace(/\s+/g, ' ').replace(/emergency(?:\bst\.|[^.!]){0,100}?\b(?:no longer|cancel|expired|downgraded|not in effect)/gi, ''), is = /catastrophic/i.test(threat);
+  if (kind === 'tornado') return is || /tornado emergency/i.test(s) ? 'Tornado Emergency' : /considerable/i.test(threat) || /particularly dangerous situation/i.test(s) ? 'PDS Tornado Warning' : null;
+  if (kind === 'flash flood') return is || /flash flood emergency/i.test(s) ? 'Flash Flood Emergency' : null;
+  return /extremely dangerous situation/i.test(s) ? 'EDS Severe Thunderstorm Warning' : null;
+}
+const specialOf = p => specialName(p.event, [p.parameters?.tornadoDamageThreat, p.parameters?.flashFloodDamageThreat].flat().join(' '), [p.parameters?.NWSheadline, p.description, p.instruction].flat().join('\n'));   // from an API alert
+const titleOf = a => a.special || a.event, colorOf = a => a.special ? SPECIALCOL : TIERCOL[a.tier];
+// Most impactful first: the special warnings, then warnings, watches, advisories and the rest, each in this order of hazards (anything not listed goes last)
+const SPECIALS = ['Tornado Emergency', 'Flash Flood Emergency', 'PDS Tornado Warning', 'EDS Severe Thunderstorm Warning'];
+const IMPACT = [/tsunami/i, /evacuation/i, /tornado/i, /extreme wind/i, /hurricane (?!force)|typhoon/i, /storm surge/i, /flash flood/i, /severe thunderstorm/i, /shelter in place|civil|nuclear|radiological|hazardous materials/i, /fire warning|extreme fire/i, /earthquake|volcano/i, /snow squall/i, /dust storm/i,
+  /blizzard/i, /ice storm/i, /tropical storm/i, /winter storm/i, /lake effect/i, /high wind/i, /extreme heat/i, /extreme cold/i, /avalanche/i, /coastal flood|lakeshore flood/i, /flood/i, /red flag|fire weather/i, /special marine/i, /winter weather|freezing rain/i, /heat/i, /cold|wind chill/i, /^wind/i, /dust|ashfall/i, /fog|smoke/i, /freeze|frost/i, /surf|rip current|beach/i, /air quality|stagnation/i, /hurricane force|storm warning|storm watch/i, /gale/i, /freezing spray/i, /small craft|brisk wind|marine/i];
+const orLast = i => i < 0 ? 99 : i;
+const byImpact = (a, b) => orLast(SPECIALS.indexOf(a.special)) - orLast(SPECIALS.indexOf(b.special)) || a.tier - b.tier || orLast(IMPACT.findIndex(r => r.test(a.event))) - orLast(IMPACT.findIndex(r => r.test(b.event))) || a.sev - b.sev || a.start - b.start;
 // NWS text is hard-wrapped; join lines inside a paragraph but keep bullets and blank lines
 const reflow = s => clean(s).replace(/\r/g, '').split(/\n\s*\n/).map(p => p.replace(/\n(?!\s*[-*•])\s*/g, ' ').trim()).filter(Boolean);
 function parseAlert(f) {
   const p = f.properties;
-  return { id: p.id, vtec: p.parameters?.VTEC?.[0] || '', event: p.event, tier: tier(p.event), sev: SEV[p.severity] ?? 4, area: p.areaDesc, sender: p.senderName, head: p.parameters?.NWSheadline?.[0] || p.headline || '', start: Date.parse(p.onset || p.effective), end: Date.parse(p.ends || p.expires), exp: Date.parse(p.expires), paras: reflow(p.description || ''), instr: reflow(p.instruction || ''), geom: f.geometry };
+  return { id: p.id, vtec: p.parameters?.VTEC?.[0] || '', event: p.event, special: specialOf(p), tier: tier(p.event), sev: SEV[p.severity] ?? 4, area: p.areaDesc, sender: p.senderName, head: p.parameters?.NWSheadline?.[0] || p.headline || '', start: Date.parse(p.onset || p.effective), end: Date.parse(p.ends || p.expires), exp: Date.parse(p.expires), paras: reflow(p.description || ''), instr: reflow(p.instruction || ''), geom: f.geometry };
 }
 // Updates to an alert come with a new id, but keep the same office, type and number, so this tells a truly new alert from an update
 const alertKey = a => a.vtec ? a.vtec.split('.').slice(2, 6).join('.') : a.event + '|' + a.sender;
@@ -146,7 +164,7 @@ async function fetchAlerts(l) {         // -> { list, at, backup }
     const j = await getJSON(`${NWS}/alerts/active?status=actual&point=${l.lat.toFixed(4)},${l.lon.toFixed(4)}`, 3);
     return { list: j.features.filter(f => f.properties.messageType !== 'Cancel').map(parseAlert), at: Date.now() };
   }, () => backupAlerts(l));
-  got.list.sort((a, b) => a.tier - b.tier || a.sev - b.sev || a.start - b.start);
+  got.list.sort(byImpact);
   return got;
 }
 async function loadAlerts() {

@@ -55,6 +55,8 @@ const spokenTime = ms => {                    // "Tuesday at 1 ay em": the engin
 };
 const effect = a => (a.start > Date.now() ? `in effect from ${spokenTime(a.start)}, until ` : 'in effect until ') + spokenTime(a.end) + '.';
 
+const spokenTitle = a => titleOf(a).replace(/^PDS/, 'Particularly dangerous situation').replace(/^EDS/, 'Extremely dangerous situation');
+
 const voice = {
   pref: store.get('voice', null), resting: false, q: [], gen: 0, busy: false, urgent: false, visit: 0, said: -1, toned: false, told: new Set(),
   get on() { return !this.resting && (this.pref ?? audio.on); },
@@ -111,7 +113,7 @@ const voice = {
     if (!this.audible) return;
     if (!this.urgent) this.hush();
     this.urgent = this.toned = true;
-    list.forEach((a, i) => { this.told.add(alertKey(a)); this.say(`A ${a.event} has been issued for ${loc.name}, ${effect(a)}`.replace(/^A (?=[aeiou])/i, 'An '), !i); });
+    list.forEach((a, i) => { this.told.add(alertKey(a)); this.say(`A ${spokenTitle(a)} has been issued for ${loc.name}, ${effect(a)}`.replace(/^A (?=[aeiou])/i, 'An '), !i); });
   },
   watch() {                                   // every frame
     if (!this.on) { if (this.busy) this.hush(); return; }
@@ -127,7 +129,7 @@ const voice = {
     const list = alertLines(), end = AL.scroll >= alMax();
     for (const l of AL.lines) if (l.bar && (end || l.y - AL.scroll < 170)) {      // announce each alert as it scrolls into the upper half
       const a = list[l.a], k = a && alertKey(a);
-      if (a && !this.told.has(k)) { this.told.add(k); this.say(`${a.event}, ${effect(a)}`); }
+      if (a && !this.told.has(k)) { this.told.add(k); this.say(`${spokenTitle(a)}, ${effect(a)}`); }
     }
   }
 };

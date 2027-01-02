@@ -101,7 +101,7 @@ function parseBulletin(event, raw, l) {
   // place names sit between the zone and event codes and the "Including the cities of" part
   const names = (paras[z] || '').replace(/^[\s\S]*-\d{6}-\s*\n/, '').split('\n').filter(s => !/^\//.test(s.trim())).join(' ').split(/Including the/)[0].replace(/\d{3,4} [AP]M .*$/, '').split(/-\s*/).map(s => s.trim()).filter(Boolean).join('; ');
   const office = /National Weather Service ([^\n]+)/.exec(txt)?.[1].trim();
-  return { id: k ? 'bulletin.' + k.slice(2, 6).join('.') : 'bulletin.' + event + (paras[z] || ''), vtec: k?.[0] || '', event, tier: tier(event), sev: 4, area: names || l.name || 'this area', sender: 'NWS ' + (office || ''), head, start: k && vtecTime(k[6]) || now, end, exp: exp || end, paras: reflow(desc), instr: reflow(act), geom: poly.length > 3 ? { type: 'Polygon', coordinates: [poly] } : null };
+  return { id: k ? 'bulletin.' + k.slice(2, 6).join('.') : 'bulletin.' + event + (paras[z] || ''), vtec: k?.[0] || '', event, special: specialName(event, /(?:TORNADO|FLASH FLOOD) DAMAGE THREAT\.\.\.\s*(\w+)/i.exec(txt)?.[1] || '', body + '\n' + head), tier: tier(event), sev: 4, area: names || l.name || 'this area', sender: 'NWS ' + (office || ''), head, start: k && vtecTime(k[6]) || now, end, exp: exp || end, paras: reflow(desc), instr: reflow(act), geom: poly.length > 3 ? { type: 'Polygon', coordinates: [poly] } : null };
 }
 async function bulletins(l) {            // the website's page of every bulletin in effect for the place's zone and county
   const { zone, county, firezone } = (await mapClick(l)).location;

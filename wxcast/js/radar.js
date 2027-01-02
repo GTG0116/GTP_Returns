@@ -105,7 +105,8 @@ async function baseMap(b, kind) {
 // Every National Weather Service warning in view, not just the ones for the chosen place. Checked once a minute while a radar screen is on or up next.
 const WARNKINDS = [                      // drawn in this order, so the most urgent ends up on top
   { name: 'OTHER WARNING', col: '#d8a070', re: /./ }, { name: 'WINTER WARNING', col: '#c880ff', re: /snow|winter|blizzard|ice storm|freez|cold/i }, { name: 'WIND WARNING', col: '#ff9020', re: /wind|dust|hurricane|typhoon|tropical|marine/i },
-  { name: 'FLOOD WARNING', col: '#20b890', re: /flood|surge/i }, { name: 'FLASH FLOOD WARNING', col: '#40ffe0', re: /flash flood/i }, { name: 'T-STORM WARNING', col: '#ffe000', re: /thunderstorm/i }, { name: 'TORNADO WARNING', col: '#ff3030', re: /tornado/i }];
+  { name: 'FLOOD WARNING', col: '#20b890', re: /flood|surge/i }, { name: 'FLASH FLOOD WARNING', col: '#40ffe0', re: /flash flood/i }, { name: 'T-STORM WARNING', col: '#ffe000', re: /thunderstorm/i }, { name: 'TORNADO WARNING', col: '#ff3030', re: /tornado/i },
+  { name: 'EDS T-STORM WARNING', col: '#ffffff', re: /^EDS/ }, { name: 'FLASH FLOOD EMERGENCY', col: '#3860ff', re: /flash flood emergency/i }, { name: 'PDS TORNADO WARNING', col: '#ff70b0', re: /^PDS/ }, { name: 'TORNADO EMERGENCY', col: '#ff30ff', re: /tornado emergency/i }];   // specialName in data.js
 const WARNEVENTS = 'Tornado,Severe Thunderstorm,Flash Flood,Flood,Snow Squall,Special Marine,Extreme Wind,Dust Storm,Blowing Dust,Blizzard,Ice Storm,Winter Storm,Lake Effect Snow,High Wind,Hurricane,Typhoon,Tropical Storm,Storm Surge,Coastal Flood,Lakeshore Flood,Extreme Heat,Extreme Cold,Freeze,Red Flag,High Surf,Avalanche,Tsunami,Ashfall'
   .split(',').map(e => e + ' Warning').join();
 const WARN = { list: [], at: 0, rev: 0, state: 'loading' }, zones = new Map();   // rev goes up whenever the picture needs redrawing
@@ -122,7 +123,7 @@ async function loadWarnings() {
       const j = await getJSON(`${NWS}/alerts/active?status=actual&event=${encodeURIComponent(WARNEVENTS)}`);
       return j.features.filter(f => f.properties.messageType !== 'Cancel').map(f => {
         const p = f.properties, rings = ringsOf(f.geometry);
-        return { kind: kindOfWarning(p.event), end: Date.parse(p.ends || p.expires), rings, b: boundsOf(rings), same: (p.geocode?.SAME || []).map(s => s.slice(1)), zones: p.affectedZones || [] };
+        return { kind: kindOfWarning(specialOf(p) || p.event), end: Date.parse(p.ends || p.expires), rings, b: boundsOf(rings), same: (p.geocode?.SAME || []).map(s => s.slice(1)), zones: p.affectedZones || [] };
       });
     }, backupWarnings);
     WARN.state = 'ok'; WARN.rev++;

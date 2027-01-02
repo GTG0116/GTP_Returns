@@ -77,13 +77,13 @@ function forecastPages() {
 /* ---------- alert bulletin (scrolls through the full text of every alert) ---------- */
 const AL = { y0: 100, y1: 408, scroll: 0, hold: 0, last: 0, key: '', lines: [], h: 0 };
 function alertLines() {
-  const list = liveAlerts(), key = list.map(a => a.id).join() + units + place();
+  const list = liveAlerts(), key = list.map(a => a.id + (a.special || '')).join() + units + place();
   if (key === AL.key) return list;
   AL.key = key; AL.scroll = 0; AL.lines = [];
   let y = 0;
   const add = (txt, col, sz, h, a, extra) => { AL.lines.push({ txt, col, sz, y, h, a, ...extra }); y += h; };
   list.forEach((a, i) => {
-    const hi = TIERCOL[a.tier].hi;
+    const hi = colorOf(a).hi;
     add('', '', M, 40, i, { bar: true });
     const when = ms => fmt(ms, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).toUpperCase();
     add(`IN EFFECT ${a.start > Date.now() ? when(a.start) + ' - ' : 'UNTIL '}${when(a.end)}`, COL.white, S, 22, i);
@@ -199,7 +199,7 @@ const SCREENS = [
       panel(16, 76, 584, 334, NIGHT);
       c.save(); c.beginPath(); c.rect(18, 78, 580, 330); c.clip();
       const top = 78 - Math.round(AL.scroll / 2) * 2; let cur = 0;
-      const bar = (n, y) => { const a = list[n], k = TIERCOL[a.tier]; R(18, y, 580, 32, k.bg); R(18, y, 580, 2, k.hi); R(18, y + 30, 580, 2, k.dk); T(fit(a.event.toUpperCase(), 40), 28, y + 6, M, COL.white); T(`${n + 1}/${list.length}`, 590, y + 6, M, COL.white, 1); };
+      const bar = (n, y) => { const a = list[n], k = colorOf(a); R(18, y, 580, 32, k.bg); R(18, y, 580, 2, k.hi); R(18, y + 30, 580, 2, k.dk); T(fit(titleOf(a).toUpperCase(), 40), 28, y + 6, M, COL.white); T(`${n + 1}/${list.length}`, 590, y + 6, M, COL.white, 1); };
       let push = 78;                       // the current alert's title sticks to the top until the next one arrives
       for (const l of AL.lines) {
         const y = top + l.y;
@@ -212,7 +212,7 @@ const SCREENS = [
       // scrollbar
       R(606, 76, 18, 334, '#000'); R(608, 78, 14, 330, '#686870');
       const th = Math.max(24, 330 * Math.min(1, vh / AL.h)), ty = 78 + (330 - th) * (max ? AL.scroll / max : 0);
-      R(608, ty, 14, th, TIERCOL[list[cur].tier].hi); R(608, ty, 14, 2, '#fff'); R(608, ty + th - 2, 14, 2, '#000');
+      R(608, ty, 14, th, colorOf(list[cur]).hi); R(608, ty, 14, 2, '#fff'); R(608, ty + th - 2, 14, 2, '#000');
     } },
   { id: 'nearby', label: 'NEARBY', auto: () => wx.nearby.length > 1, dur: () => 12, draw(t) {
     chrome('LATEST', 'OBSERVATIONS');
@@ -308,7 +308,7 @@ const SCREENS = [
 
 /* ---------- alert bar: only on air while something is in effect ---------- */
 const crawl = { i: 0, x: W, id: '' };
-const crawlText = a => clean([a.event, a.head, a.paras.join(' '), a.instr.join(' ')].filter(Boolean).join(' ... ')).replace(/\s+/g, ' ').toUpperCase();
+const crawlText = a => clean([titleOf(a), a.head, a.paras.join(' '), a.instr.join(' ')].filter(Boolean).join(' ... ')).replace(/\s+/g, ' ').toUpperCase();
 function bottomBar(dt, t) {
   const list = liveAlerts();
   if (BOT < H && !list.length) return R(0, BOT, W, H - BOT, '#000');     // sliding away after the last alert ends
@@ -316,11 +316,11 @@ function bottomBar(dt, t) {
     let k = list.findIndex(a => a.id === crawl.id);
     if (k < 0) { k = Math.min(crawl.i, list.length - 1); crawl.id = list[k].id; crawl.x = W; }
     crawl.i = k;
-    const a = list[k], q = TIERCOL[a.tier], s = crawlText(a), w = textW(s, LT);
+    const a = list[k], q = colorOf(a), s = crawlText(a), w = textW(s, LT);
     R(0, BOT, W, H - BOT, q.bg); R(0, BOT, W, 2, q.hi);
     R(0, BOT + 2, W, 18, '#000');
     const flash = a.tier === 0 && t % 1 < .5;
-    T(fit(a.event.toUpperCase(), 28), 12, BOT + 4, S, flash ? '#fff' : q.hi);
+    T(fit(titleOf(a).toUpperCase().replace('EDS SEVERE THUNDERSTORM', 'EDS T-STORM'), 28), 12, BOT + 4, S, flash ? '#fff' : q.hi);
     T(`UNTIL ${fmt(a.end, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).toUpperCase()}`, 430, BOT + 4, S, COL.white, .5);
     T(`${k + 1} OF ${list.length}`, W - 12, BOT + 4, S, COL.white, 1);
     T(s, Math.round(crawl.x), BOT + 27, LT, COL.white);

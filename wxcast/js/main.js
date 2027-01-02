@@ -60,13 +60,15 @@ new ResizeObserver(resize).observe(view); resize();
 let announced = '', known = null;          // known = alerts already seen for this place; null until the first good answer, which counts as "already there"
 function spotNew() {
   if (alerts.state !== 'ok') return;
-  const list = liveAlerts(), fresh = known ? list.filter(a => !known.has(alertKey(a))) : [];
-  known ??= new Set(); list.forEach(a => known.add(alertKey(a)));
+  const upgrade = a => alertKey(a) + (a.special || '');      // a warning raised to an emergency counts as new, a lowered one doesn't
+  const list = liveAlerts(), fresh = known ? list.filter(a => !known.has(upgrade(a))) : [];
+  known ??= new Set(); list.forEach(a => known.add(alertKey(a)).add(upgrade(a)));
+  if (fresh.length && fresh[0] === list[0]) { crawl.id = list[0].id; crawl.x = W; }     // new and the most important: on the bar right away
   if (fresh.length) voice.newAlerts(fresh);
 }
 function announce() {                    // after every check: sound for new alerts, and a screen-reader mirror of the list
   spotNew();
-  const s = liveAlerts().map(a => `${a.event} until ${fTime(a.end)}`).join('. ');
+  const s = liveAlerts().map(a => `${titleOf(a)} until ${fTime(a.end)}`).join('. ');
   if (s !== announced) $('live').textContent = announced = s;
 }
 async function refresh() {
@@ -82,7 +84,7 @@ async function refresh() {
   await al; if (l === loc) announce();
 }
 async function tune(place) {
-  loc = place; store.set('loc', loc); wx = null; failed = false; alerts = { state: 'loading', list: [] };
+  loc = place; store.set('loc', loc); wx = null; failed = false; alerts = { state: 'loading', list: [] }; crawl.i = 0; crawl.id = '';
   known = null; voice.hush(); WARN.at = 0;
   AL.key = ''; crawl.id = ''; crawl.i = 0; closeTuner(); show(0);
   await refresh();
